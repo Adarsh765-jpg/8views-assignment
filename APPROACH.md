@@ -1,0 +1,47 @@
+# Approach
+
+## For each problem you attempted
+
+### Problem 1
+- How I understood it (in my own words, including any assumptions I made):
+- Options I considered, and why I picked this one:
+- How far I got (which level) and what stopped me:
+- How I checked it works (tests, tricky inputs I tried):
+- Cost (Big-O) and where it would break at large scale:
+
+#### Level 3: when a warning is raised (threshold-crossing behaviour)
+`recordLogin` returns `true` only when a login makes the user **cross** the limit: the user was not suspicious just before this login, and is suspicious after it.
+
+"Suspicious just before this login" is judged **at the new login's own time**, not at the time of the previous login. In other words: before adding the new login, are there already `limit` logins inside the window that ends at the new login's time? Because only the last `limit` timestamps are stored, this is a single check: `newLogin - oldestStored <= windowSeconds`.
+
+Why: judging only the stored timestamps would treat an old burst as still active even after it has expired. Regression test `[0, 100, 200, 650]` gives `[false, false, true, true]`. At 650, the old group `[0, 100, 200]` is no longer inside the window (650 − 0 > 600), so `[100, 200, 650]` is a new crossing and is reported.
+
+This differs from our earlier assumption that a continuous stream of logins always produces only one warning. With limit 3 and window 600, for a user logging in every `s` seconds:
+- `s <= 200`: one warning for the whole stream. The user never drops below the limit between logins.
+- `200 < s <= 300`: a warning on every login from the 3rd one on. Just before each login, only 2 logins are inside the window; the new login brings it back to 3, so every login is a new crossing.
+- `s > 300`: no warnings. Three logins never fit inside 600 seconds.
+
+In general: repeated warnings happen when `(limit − 1) × s <= windowSeconds < limit × s`.
+
+Input rules:
+- `limit` must be a whole number of at least 2. A limit of 1 would mean every login is suspicious, which is not a useful rule.
+- `windowSeconds` must be a finite number, 0 or more. `Infinity` is rejected.
+- Login times and the cleanup time must be finite numbers. `NaN` would make every comparison false and silently break detection, so it is rejected with an error.
+
+Cleanup assumption: `removeInactiveUsers(now)` assumes no future login will arrive with a time earlier than `now`. Once a user is removed, the detector no longer knows their newest login, so a late login older than that would not be rejected as out-of-order. It would be treated as a fresh start for that user.
+
+#### Level 4: running on 3 servers (written design)
+Full design: [`algorithms/src/problem1/level4-design.md`](algorithms/src/problem1/level4-design.md).
+
+Summary: each server's in-memory `Map` only sees the logins that reach that server, so a burst spread across servers is missed. I chose a shared Redis store: one sorted set per user, holding login times as scores and unique event ids as members. Each login runs `ZCOUNT`, `ZADD`, `ZREMRANGEBYSCORE` and `EXPIRE` together in one `MULTI`/`EXEC` transaction, and the user has crossed the limit when the count before the login was `limit − 1`. I rejected sticky routing by user, because history is lost when a server fails and load balancers do not route on login form data.
+
+## How I used AI
+- Tools used:
+- 2–3 important prompts I gave and what I did with the answer:
+- One thing the AI got wrong or that I changed, and how I noticed:
+
+## If I had one more week
+- What I would improve first, and why:
+
+## Time spent
+- Roughly how many hours, per problem:
