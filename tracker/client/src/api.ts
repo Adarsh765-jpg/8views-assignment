@@ -125,3 +125,12 @@ export function createTask(clientId: number, input: { title: string; dueDate: st
 export function updateTaskStatus(taskId: number, status: TaskStatus): Promise<Task> {
   return apiRequest<Task>(`/tasks/${taskId}`, { method: "PATCH", body: { status } });
 }
+
+/** Makes taskId wait for dependsOnTaskId (a task of the same client). */
+export function addDependency(taskId: number, dependsOnTaskId: number): Promise<Task> {
+  return apiRequest<Task>(`/tasks/${taskId}/dependencies`, { method: "POST", body: { dependsOnTaskId } });
+}
+
+export function removeDependency(taskId: number, dependsOnTaskId: number): Promise<Task> {
+  return apiRequest<Task>(`/tasks/${taskId}/dependencies/${dependsOnTaskId}`, { method: "DELETE" });
+}

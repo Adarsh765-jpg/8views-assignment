@@ -1,8 +1,18 @@
-// One client's page: its details, its tasks, adding a task and changing task status.
+// One client's page: its details, its tasks, adding tasks, changing task status
+// and managing which tasks wait for which (dependencies).
 
 import { type FormEvent, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { ApiError, createTask, errorMessage, getClient, listTasks, updateTaskStatus } from "../api";
+import {
+  addDependency,
+  ApiError,
+  createTask,
+  errorMessage,
+  getClient,
+  listTasks,
+  removeDependency,
+  updateTaskStatus,
+} from "../api";
 import { EmptyView, ErrorView, InlineError, LoadingView } from "../components/StatusViews";
 import { TASK_STATUS_LABELS, type Client, type Task, type TaskStatus } from "../types";
 import { ClientStatusBadge } from "./ClientsPage";
@@ -84,9 +94,10 @@ export function ClientPage() {
 
   const isArchived = client.archivedAt !== null;
 
-  // Replace one task in the list with the updated version from the server.
-  function replaceTask(updated: Task) {
-    setTasks((current) => (current ?? []).map((task) => (task.id === updated.id ? updated : task)));
+  // After a status or dependency change, load the list again: one change can
+  // block or unblock other tasks too, and the server is the source of truth.
+  async function reloadTasks() {
+    setTasks(await listTasks(id));
   }
 
   // Add a new task and keep the list ordered by due date, like the server does.
@@ -118,7 +129,7 @@ export function ClientPage() {
       ) : (
         <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
           {tasks.map((task) => (
-            <TaskRow key={task.id} task={task} readOnly={isArchived} onUpdated={replaceTask} />
+            <TaskRow key={task.id} task={task} allTasks={tasks} readOnly={isArchived} onChanged={reloadTasks} />
           ))}
         </ul>
       )}
@@ -174,18 +185,40 @@ function NewTaskForm({ clientId, onCreated }: { clientId: number; onCreated: (ta
   );
 }
 
-function TaskRow({ task, readOnly, onUpdated }: { task: Task; readOnly: boolean; onUpdated: (task: Task) => void }) {
+function TaskRow({
+  task,
+  allTasks,
+  readOnly,
+  onChanged,
+}: {
+  task: Task;
+  allTasks: Task[];
+  readOnly: boolean;
+  onChanged: () => Promise<void>;
+}) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function handleStatusChange(status: TaskStatus) {
+  // When fresh data arrives (any successful change reloads the list), an old
+  // error such as "blocked until X is done" may no longer be true, so hide it.
+  useEffect(() => {
+    setError(null);
+  }, [task]);
+
+  const prerequisites = allTasks.filter((other) => task.dependsOn.includes(other.id));
+  // Tasks this one could start waiting for: not itself and not already a prerequisite.
+  // (Cycles are checked by the server, which explains the problem if there is one.)
+  const candidates = allTasks.filter((other) => other.id !== task.id && !task.dependsOn.includes(other.id));
+
+  // Runs one change, then reloads the list. On failure the list is unchanged
+  // (the dropdowns snap back to the real values) and the server's message is shown.
+  async function change(action: () => Promise<unknown>) {
     setSaving(true);
     setError(null);
     try {
-      onUpdated(await updateTaskStatus(task.id, status));
+      await action();
+      await onChanged();
     } catch (err) {
-      // The dropdown shows task.status, which was not changed, so it snaps back
-      // to the real value; the error explains why.
       setError(errorMessage(err));
     } finally {
       setSaving(false);
@@ -198,10 +231,13 @@ function TaskRow({ task, readOnly, onUpdated }: { task: Task; readOnly: boolean;
         <span className={`flex-1 font-medium ${task.status === "done" ? "text-slate-400 line-through" : ""}`}>
           {task.title}
         </span>
+        {task.blocked && (
+          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Blocked</span>
+        )}
         <span className="text-sm text-slate-600">Due {formatDueDate(task.dueDate)}</span>
         <select
           value={task.status}
-          onChange={(event) => handleStatusChange(event.target.value as TaskStatus)}
+          onChange={(event) => change(() => updateTaskStatus(task.id, event.target.value as TaskStatus))}
           disabled={readOnly || saving}
           aria-label={`Status of ${task.title}`}
           className={`${inputClass} py-1`}
@@ -213,6 +249,50 @@ function TaskRow({ task, readOnly, onUpdated }: { task: Task; readOnly: boolean;
           ))}
         </select>
       </div>
+
+      {(prerequisites.length > 0 || !readOnly) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-slate-600">{prerequisites.length > 0 ? "Waits for:" : "Waits for nothing."}</span>
+          {prerequisites.map((prerequisite) => (
+            <span
+              key={prerequisite.id}
+              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 ${
+                prerequisite.status === "done"
+                  ? "border-green-200 bg-green-50 text-green-800"
+                  : "border-amber-200 bg-amber-50 text-amber-800"
+              }`}
+            >
+              {prerequisite.status === "done" ? "✓" : "○"} {prerequisite.title}
+              {!readOnly && (
+                <button
+                  onClick={() => change(() => removeDependency(task.id, prerequisite.id))}
+                  disabled={saving}
+                  aria-label={`Stop ${task.title} waiting for ${prerequisite.title}`}
+                  className="ml-1 text-slate-500 hover:text-red-700"
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+          {!readOnly && candidates.length > 0 && (
+            <select
+              value=""
+              onChange={(event) => change(() => addDependency(task.id, Number(event.target.value)))}
+              disabled={saving}
+              aria-label={`Add a task that ${task.title} waits for`}
+              className="rounded-md border border-slate-300 px-2 py-0.5 text-sm text-slate-600"
+            >
+              <option value="">+ Add a task it waits for…</option>
+              {candidates.map((other) => (
+                <option key={other.id} value={other.id}>
+                  {other.title}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      )}
       <InlineError message={error} />
     </li>
   );

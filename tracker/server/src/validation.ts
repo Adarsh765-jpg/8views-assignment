@@ -30,3 +30,13 @@ export const idParamSchema = z.object({
     .positive("Id must be positive")
     .max(MAX_ID, "Id is too large"),
 });
+
+/** An id sent in a JSON body. Must already be a number: "5" or true are rejected. */
+export function idSchema(message: string) {
+  return z.number({ error: message }).int(message).positive(message).max(MAX_ID, message);
+}
+
+/** An id taken from the URL, where it arrives as text ("/tasks/5"). */
+export function idParamSchemaWith(message: string) {
+  return z.coerce.number({ error: message }).int(message).positive(message).max(MAX_ID, message);
+}

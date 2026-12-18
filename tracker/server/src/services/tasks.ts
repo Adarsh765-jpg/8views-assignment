@@ -1,10 +1,12 @@
-// Business rules and database access for tasks.
+// Business rules and database access for tasks and task dependencies.
 // A task belongs to a client, so agency ownership is always checked through
 // the task's client.
 
-import { pool } from "../db";
+import type { PoolClient } from "pg";
+import { pool, withTransaction } from "../db";
 import { HttpError } from "../errors";
 import { assertNotArchived, getClient } from "./clients";
+import { type DependencyEdge, wouldCreateCycle } from "./dependencyGraph";
 
 export type TaskStatus = "todo" | "in_progress" | "done";
 
@@ -14,6 +16,8 @@ export interface Task {
   title: string;
   dueDate: string; // "YYYY-MM-DD"
   status: TaskStatus;
+  dependsOn: number[]; // ids of the tasks this one waits for
+  blocked: boolean; // true while any of those is not done
   createdAt: Date;
   updatedAt: Date;
 }
@@ -24,6 +28,16 @@ const TASK_COLUMNS = `
   tasks.title,
   tasks.due_date AS "dueDate",
   tasks.status,
+  ARRAY(
+    SELECT depends_on_task_id FROM task_dependencies
+     WHERE task_dependencies.task_id = tasks.id
+     ORDER BY depends_on_task_id
+  ) AS "dependsOn",
+  EXISTS (
+    SELECT 1 FROM task_dependencies
+      JOIN tasks AS prerequisite ON prerequisite.id = task_dependencies.depends_on_task_id
+     WHERE task_dependencies.task_id = tasks.id AND prerequisite.status <> 'done'
+  ) AS blocked,
   tasks.created_at AS "createdAt",
   tasks.updated_at AS "updatedAt"`;
 
@@ -46,6 +60,8 @@ export async function createTask(
   const client = await getClient(agencyId, clientId);
   assertNotArchived(client);
 
+  // A new task has no dependencies yet, so it cannot break any dependency rule
+  // and does not need the client lock.
   const result = await pool.query<Task>(
     `INSERT INTO tasks (client_id, title, due_date)
      VALUES ($1, $2, $3)
@@ -55,25 +71,172 @@ export async function createTask(
   return result.rows[0];
 }
 
-export async function updateTaskStatus(agencyId: number, taskId: number, status: TaskStatus): Promise<Task> {
-  // Find the task only if its client belongs to this agency.
-  const found = await pool.query<{ clientArchivedAt: Date | null }>(
-    `SELECT clients.archived_at AS "clientArchivedAt"
+interface LockedTask {
+  id: number;
+  clientId: number;
+  title: string;
+  status: TaskStatus;
+}
+
+/**
+ * Finds a task of this agency and locks its client's row until the transaction ends.
+ *
+ * Every change that involves dependencies (adding or removing one, changing a
+ * status) takes this same lock first, so for one client those changes run one
+ * at a time. Without it, two requests could each check the rules, both pass,
+ * and together break them: for example "A depends on B" and "B depends on A"
+ * added at the same moment, or a task started while its prerequisite is reopened.
+ * Different clients have different rows, so they never wait for each other.
+ */
+async function findTaskAndLockClient(db: PoolClient, agencyId: number, taskId: number): Promise<LockedTask> {
+  const result = await db.query<LockedTask & { clientArchivedAt: Date | null }>(
+    `SELECT tasks.id, tasks.client_id AS "clientId", tasks.title, tasks.status,
+            clients.archived_at AS "clientArchivedAt"
        FROM tasks
        JOIN clients ON clients.id = tasks.client_id
-      WHERE tasks.id = $1 AND clients.agency_id = $2`,
+      WHERE tasks.id = $1 AND clients.agency_id = $2
+        FOR UPDATE OF clients`,
     [taskId, agencyId],
   );
-  if (found.rows.length === 0) {
+  if (result.rows.length === 0) {
     throw new HttpError(404, "Task not found");
   }
-  if (found.rows[0].clientArchivedAt !== null) {
+  const task = result.rows[0];
+  if (task.clientArchivedAt !== null) {
     throw new HttpError(409, "Client is archived and cannot be changed");
   }
+  return { id: task.id, clientId: task.clientId, title: task.title, status: task.status };
+}
 
-  const result = await pool.query<Task>(
-    `UPDATE tasks SET status = $2, updated_at = now() WHERE id = $1 RETURNING ${TASK_COLUMNS}`,
-    [taskId, status],
-  );
+async function getTask(db: PoolClient, taskId: number): Promise<Task> {
+  const result = await db.query<Task>(`SELECT ${TASK_COLUMNS} FROM tasks WHERE id = $1`, [taskId]);
   return result.rows[0];
+}
+
+/** Formats task titles for error messages: "Kickoff call", "Send proposal" */
+function titles(rows: { title: string }[]): string {
+  return rows.map((row) => `"${row.title}"`).join(", ");
+}
+
+/**
+ * Changes a task's status, enforcing the dependency rules:
+ *  - it can only become in progress or done when all its prerequisites are done
+ *    (so a blocked task cannot skip straight to done either);
+ *  - a done task cannot be reopened while tasks that depend on it have started,
+ *    because that would leave a started task with an unfinished prerequisite.
+ */
+export async function updateTaskStatus(agencyId: number, taskId: number, status: TaskStatus): Promise<Task> {
+  return withTransaction(async (db) => {
+    const task = await findTaskAndLockClient(db, agencyId, taskId);
+
+    if (status !== "todo") {
+      const unfinished = await db.query<{ title: string }>(
+        `SELECT prerequisite.title
+           FROM task_dependencies
+           JOIN tasks AS prerequisite ON prerequisite.id = task_dependencies.depends_on_task_id
+          WHERE task_dependencies.task_id = $1 AND prerequisite.status <> 'done'
+          ORDER BY prerequisite.id`,
+        [taskId],
+      );
+      if (unfinished.rows.length > 0) {
+        throw new HttpError(409, `This task is blocked until these tasks are done: ${titles(unfinished.rows)}`);
+      }
+    }
+
+    if (task.status === "done" && status !== "done") {
+      const started = await db.query<{ title: string }>(
+        `SELECT dependent.title
+           FROM task_dependencies
+           JOIN tasks AS dependent ON dependent.id = task_dependencies.task_id
+          WHERE task_dependencies.depends_on_task_id = $1 AND dependent.status <> 'todo'
+          ORDER BY dependent.id`,
+        [taskId],
+      );
+      if (started.rows.length > 0) {
+        throw new HttpError(
+          409,
+          `This task cannot be reopened because these tasks depend on it and have already started: ${titles(started.rows)}`,
+        );
+      }
+    }
+
+    await db.query("UPDATE tasks SET status = $2, updated_at = now() WHERE id = $1", [taskId, status]);
+    return getTask(db, taskId);
+  });
+}
+
+/** Makes `taskId` wait for `prerequisiteId`. Returns the updated task. */
+export async function addDependency(agencyId: number, taskId: number, prerequisiteId: number): Promise<Task> {
+  if (taskId === prerequisiteId) {
+    throw new HttpError(400, "A task cannot depend on itself");
+  }
+
+  return withTransaction(async (db) => {
+    const task = await findTaskAndLockClient(db, agencyId, taskId);
+
+    // Look the prerequisite up within the same agency, so another agency's task
+    // gives the same 404 as a task that does not exist.
+    const found = await db.query<{ clientId: number; title: string; status: TaskStatus }>(
+      `SELECT tasks.client_id AS "clientId", tasks.title, tasks.status
+         FROM tasks JOIN clients ON clients.id = tasks.client_id
+        WHERE tasks.id = $1 AND clients.agency_id = $2`,
+      [prerequisiteId, agencyId],
+    );
+    if (found.rows.length === 0) {
+      throw new HttpError(404, "Prerequisite task not found");
+    }
+    const prerequisite = found.rows[0];
+    if (prerequisite.clientId !== task.clientId) {
+      throw new HttpError(400, "A task can only depend on tasks of the same client");
+    }
+
+    // All dependencies of this client. Both tasks belong to it, and dependencies
+    // never cross clients, so any cycle would have to be inside this list.
+    const edges = await db.query<DependencyEdge>(
+      `SELECT task_dependencies.task_id AS "taskId", task_dependencies.depends_on_task_id AS "dependsOnTaskId"
+         FROM task_dependencies
+         JOIN tasks ON tasks.id = task_dependencies.task_id
+        WHERE tasks.client_id = $1`,
+      [task.clientId],
+    );
+
+    if (edges.rows.some((edge) => edge.taskId === taskId && edge.dependsOnTaskId === prerequisiteId)) {
+      throw new HttpError(409, "This dependency already exists");
+    }
+    if (wouldCreateCycle(edges.rows, taskId, prerequisiteId)) {
+      throw new HttpError(
+        409,
+        `This would create a circular dependency: "${prerequisite.title}" already waits for "${task.title}", directly or through other tasks`,
+      );
+    }
+    if (task.status !== "todo" && prerequisite.status !== "done") {
+      throw new HttpError(
+        409,
+        `"${task.title}" has already started, so it can only get prerequisites that are done. "${prerequisite.title}" is not done yet.`,
+      );
+    }
+
+    await db.query("INSERT INTO task_dependencies (task_id, depends_on_task_id) VALUES ($1, $2)", [
+      taskId,
+      prerequisiteId,
+    ]);
+    return getTask(db, taskId);
+  });
+}
+
+/** Stops `taskId` waiting for `prerequisiteId`. Returns the updated task. */
+export async function removeDependency(agencyId: number, taskId: number, prerequisiteId: number): Promise<Task> {
+  return withTransaction(async (db) => {
+    await findTaskAndLockClient(db, agencyId, taskId);
+
+    // Removing a dependency can only unblock tasks, never break a rule.
+    const deleted = await db.query(
+      "DELETE FROM task_dependencies WHERE task_id = $1 AND depends_on_task_id = $2",
+      [taskId, prerequisiteId],
+    );
+    if (deleted.rowCount === 0) {
+      throw new HttpError(404, "Dependency not found");
+    }
+    return getTask(db, taskId);
+  });
 }

@@ -90,6 +90,21 @@ Known limitations (chosen to keep it simple):
 - **Deleted users.** A user removed from the database keeps access until the token expires. `/api/auth/me` does check the database, but other routes trust the token.
 - **Changing `JWT_SECRET`** logs everyone out, which is also the emergency way to revoke every token.
 
+#### Level 3b: task dependencies
+- **Storage.** The `task_dependencies (task_id, depends_on_task_id)` table means "task_id waits for depends_on_task_id". Its primary key blocks duplicates, a CHECK blocks self-dependency, and both columns are foreign keys with `ON DELETE CASCADE`.
+- **Rules (`services/tasks.ts`):**
+  - A task can only become *in progress* or *done* when every prerequisite is done, so a blocked task cannot skip straight to done.
+  - A done task cannot be reopened while a task that depends on it has started.
+  - A new dependency is rejected when it:
+    - points to the task itself or duplicates an existing one;
+    - points to another client's task (400), or to another agency's task (the same 404 as a missing task);
+    - would create a cycle;
+    - gives an already-started task a prerequisite that is not done.
+  - Together these keep one rule true at all times: no started task ever has an unfinished prerequisite. That is why only direct prerequisites need checking: a done prerequisite was itself only allowed to start once its own prerequisites were done.
+- **Cycle check (`services/dependencyGraph.ts`).** Adding "A waits for B" creates a cycle exactly when B already waits for A, directly or indirectly. A depth-first search starts at B, follows "waits for" links and looks for A. It runs on the client's own dependencies only, because dependencies never cross clients. Cost: O(V + E) for that client's tasks. It uses its own stack instead of recursion, so a 100,000-task chain is fine. A brute-force check over 300 random graphs agrees with it.
+- **Concurrency.** Every dependency or status change runs in a transaction that first locks the client's row (`SELECT … FOR UPDATE OF clients`). Changes for one client therefore run one at a time, while different clients never wait for each other. Without the lock, two requests can both pass the checks and together break the rules. The tests do this: they send "A waits for B" and "B waits for A" at the same moment 15 times, and "start the task" together with "reopen its prerequisite". With the lock removed, both tests fail.
+- **Frontend.** Each task shows a *Blocked* badge and its prerequisites as chips (✓ done, ○ not done). The chips have × to remove one, and a dropdown adds one. The server checks every rule and its message is shown under the task. After any change the task list is reloaded, because one change can block or unblock other tasks.
+
 ## How I used AI
 - Tools used:
 - 2–3 important prompts I gave and what I did with the answer:

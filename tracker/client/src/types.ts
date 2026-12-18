@@ -18,6 +18,8 @@ export interface Task {
   title: string;
   dueDate: string; // "YYYY-MM-DD"
   status: TaskStatus;
+  dependsOn: number[]; // ids of the tasks this one waits for
+  blocked: boolean; // true while any of those is not done
   createdAt: string;
   updatedAt: string;
 }
