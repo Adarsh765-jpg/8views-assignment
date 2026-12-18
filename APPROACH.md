@@ -35,6 +35,18 @@ Full design: [`algorithms/src/problem1/level4-design.md`](algorithms/src/problem
 
 Summary: each server's in-memory `Map` only sees the logins that reach that server, so a burst spread across servers is missed. I chose a shared Redis store: one sorted set per user, holding login times as scores and unique event ids as members. Each login runs `ZCOUNT`, `ZADD`, `ZREMRANGEBYSCORE` and `EXPIRE` together in one `MULTI`/`EXEC` transaction, and the user has crossed the limit when the count before the login was `limit − 1`. I rejected sticky routing by user, because history is lost when a server fails and load balancers do not route on login form data.
 
+### Problem 2
+- How I understood it (in my own words, including any assumptions I made):
+- Options I considered, and why I picked this one:
+- How far I got (which level) and what stopped me:
+- How I checked it works (tests, tricky inputs I tried):
+- Cost (Big-O) and where it would break at large scale:
+
+#### Level 4: time zones and per-person working hours (written design)
+Full design: [`algorithms/src/problem2/level4-design.md`](algorithms/src/problem2/level4-design.md).
+
+Summary: convert everyone's working hours and busy times to one shared UTC timeline for the chosen date, using the person's time zone name (not a fixed offset, because daylight saving changes it). Each person's free blocks are then their own working window minus their busy times. The Level 3 counting finds the earliest slot for everyone, or the slot for the most people. The slot is converted back to each person's local time for display. The main code change is that the working window becomes a parameter per person instead of the fixed 09:00–18:00.
+
 ## How I used AI
 - Tools used:
 - 2–3 important prompts I gave and what I did with the answer:
