@@ -15,6 +15,7 @@ import {
 } from "../api";
 import { EmptyView, ErrorView, InlineError, LoadingView } from "../components/StatusViews";
 import { TASK_STATUS_LABELS, type Client, type Task, type TaskStatus } from "../types";
+import { formatDueDate } from "../format";
 import { ClientStatusBadge } from "./ClientsPage";
 
 const inputClass = "rounded-md border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none";
@@ -295,15 +296,5 @@ function TaskRow({
       )}
       <InlineError message={error} />
     </li>
-  );
-}
-
-/**
- * "2026-03-15" -> "15 Mar 2026". The date is read and formatted in UTC so the
- * viewer's time zone can never move it to a different day.
- */
-function formatDueDate(isoDate: string): string {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(
-    new Date(`${isoDate}T00:00:00Z`),
   );
 }

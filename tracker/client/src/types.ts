@@ -36,3 +36,21 @@ export interface User {
   agencyId: number;
   agencyName: string;
 }
+
+export interface OverdueTask {
+  id: number;
+  title: string;
+  dueDate: string;
+  status: TaskStatus;
+  daysOverdue: number;
+}
+
+export interface Dashboard {
+  today: string; // "YYYY-MM-DD" in the server's time zone
+  timeZone: string;
+  activeClients: number;
+  outstandingTasks: number;
+  overdueTasks: number;
+  overdueByClient: { clientId: number; clientName: string; tasks: OverdueTask[] }[];
+  listedOverdueTasks: number;
+}

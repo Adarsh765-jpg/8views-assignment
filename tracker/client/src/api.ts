@@ -1,6 +1,6 @@
 // Every call to the backend goes through apiRequest, so errors are handled in one place.
 
-import type { Client, ClientStatus, Task, TaskStatus, User } from "./types";
+import type { Client, ClientStatus, Dashboard, Task, TaskStatus, User } from "./types";
 
 /** An API failure with a message that is safe to show to the user. */
 export class ApiError extends Error {
@@ -50,6 +50,10 @@ async function apiRequest<T>(path: string, options: { method?: string; body?: un
   }
 
   return data as T;
+}
+
+export function getDashboard(): Promise<Dashboard> {
+  return apiRequest<Dashboard>("/dashboard");
 }
 
 /** Fired on window when any request gets a 401; the App then shows the login page. */

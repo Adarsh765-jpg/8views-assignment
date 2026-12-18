@@ -4,6 +4,7 @@ import { errorMessage, getCurrentUser, logout, SESSION_EXPIRED_EVENT } from "./a
 import { ErrorView, LoadingView } from "./components/StatusViews";
 import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import type { User } from "./types";
 
@@ -62,6 +63,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<ClientsPage />} />
         <Route path="/clients/:id" element={<ClientPage />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </Shell>
@@ -80,6 +82,9 @@ function Shell({ user, onLogout, children }: { user?: User; onLogout?: () => voi
             <nav className="flex gap-4 text-sm">
               <Link to="/" className="text-blue-700 hover:underline">
                 Clients
+              </Link>
+              <Link to="/dashboard" className="text-blue-700 hover:underline">
+                Dashboard
               </Link>
             </nav>
             <span className="ml-auto text-sm text-slate-600">

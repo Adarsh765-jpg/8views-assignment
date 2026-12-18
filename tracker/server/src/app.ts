@@ -4,6 +4,7 @@ import { pool } from "./db";
 import { errorHandler, notFoundHandler } from "./errors";
 import { authRouter } from "./routes/auth";
 import { clientsRouter } from "./routes/clients";
+import { dashboardRouter } from "./routes/dashboard";
 import { tasksRouter } from "./routes/tasks";
 
 /**
@@ -33,6 +34,7 @@ export function createApp() {
   // from the verified login token.
   app.use("/api/clients", requireAuth, clientsRouter);
   app.use("/api/tasks", requireAuth, tasksRouter);
+  app.use("/api/dashboard", requireAuth, dashboardRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

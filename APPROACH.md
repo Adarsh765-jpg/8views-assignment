@@ -105,6 +105,16 @@ Known limitations (chosen to keep it simple):
 - **Concurrency.** Every dependency or status change runs in a transaction that first locks the client's row (`SELECT … FOR UPDATE OF clients`). Changes for one client therefore run one at a time, while different clients never wait for each other. Without the lock, two requests can both pass the checks and together break the rules. The tests do this: they send "A waits for B" and "B waits for A" at the same moment 15 times, and "start the task" together with "reopen its prerequisite". With the lock removed, both tests fail.
 - **Frontend.** Each task shows a *Blocked* badge and its prerequisites as chips (✓ done, ○ not done). The chips have × to remove one, and a dropdown adds one. The server checks every rule and its message is shown under the task. After any change the task list is reloaded, because one change can block or unblock other tasks.
 
+#### Level 4: overdue-task dashboard
+- **Definitions.**
+  - *Overdue*: the due date is before today, the status is not done, and the client is not archived. A task due today is not overdue yet.
+  - *Outstanding*: not done, and the client is not archived.
+  - *Active clients*: status `active` and not archived, so paused clients are not counted.
+- **"Today".** Today's date is worked out on the server in one configured time zone, `APP_TIMEZONE` (default UTC), so every user of the agency sees the same list. Due dates are plain `DATE`s, so the comparison is date against date and has no time-of-day problems. For example, at 21:30 UTC on 18 Dec it is already 19 Dec in India; with the default UTC the dashboard still says 18 Dec, and `APP_TIMEZONE=Asia/Kolkata` changes that.
+- **Grouping.** One query returns overdue tasks oldest first, and a `Map` groups them by client in that order. So the client with the most overdue task comes first, and each task shows how many days late it is.
+- **Size.** The counts are always exact, but the list shows at most the 200 most overdue tasks ("showing 200 of N"). With the 50k seed about 91,000 tasks are overdue, which would be far too much for one page. Measured on 50,000 clients and 150,000 tasks: 82 ms for the whole dashboard and a 35 KB response. The counts scan every task, and that is the right plan here because most rows match. At much larger sizes I would cache the counts for a minute or keep running totals.
+- **Why it is useful for an agency.** With many clients, problems hide inside individual projects. This page answers "what is late, for whom, and by how much?" without opening every client. It helps decide what to do first and which client to warn about delays. The counts also show the workload at a glance.
+
 ## How I used AI
 - Tools used:
 - 2–3 important prompts I gave and what I did with the answer:
