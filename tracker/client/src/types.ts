@@ -27,3 +27,10 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
   in_progress: "In progress",
   done: "Done",
 };
+
+export interface User {
+  id: number;
+  email: string;
+  agencyId: number;
+  agencyName: string;
+}

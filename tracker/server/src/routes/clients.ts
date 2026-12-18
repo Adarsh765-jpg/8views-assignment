@@ -3,7 +3,7 @@
 
 import { Router } from "express";
 import { z } from "zod";
-import { getAgencyId } from "../agency";
+import { getAgencyId } from "../auth";
 import { decodeCursor, encodeCursor } from "../cursor";
 import * as clients from "../services/clients";
 import * as tasks from "../services/tasks";

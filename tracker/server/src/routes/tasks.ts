@@ -2,7 +2,7 @@
 
 import { Router } from "express";
 import { z } from "zod";
-import { getAgencyId } from "../agency";
+import { getAgencyId } from "../auth";
 import * as tasks from "../services/tasks";
 import { idParamSchema, parseInput } from "../validation";
 

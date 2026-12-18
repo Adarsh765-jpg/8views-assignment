@@ -25,6 +25,7 @@ describe("app foundation", () => {
   it("returns a JSON 400 for a body that is not valid JSON", async () => {
     const response = await request(createApp())
       .post("/api/health")
+      .set("X-Requested-With", "test")
       .set("Content-Type", "application/json")
       .send("{ not json");
     expect(response.status).toBe(400);

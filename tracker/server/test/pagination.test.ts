@@ -1,13 +1,17 @@
-import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { encodeCursor } from "../src/cursor";
 import { pool } from "../src/db";
-import { resetDatabase } from "./helpers";
+import { resetDatabase, loginAs, USERS } from "./helpers";
 
 const app = createApp();
 
-beforeEach(resetDatabase);
+// Every test starts with a clean database, logged in as Agency A.
+let api: Awaited<ReturnType<typeof loginAs>>;
+beforeEach(async () => {
+  await resetDatabase();
+  api = await loginAs(app, USERS.agencyA.email);
+});
 afterAll(async () => {
   await pool.end();
 });
@@ -22,7 +26,7 @@ async function fetchAllPages(query: Record<string, string | number>) {
   const pages: { id: number; name: string }[][] = [];
   let cursor: string | null = null;
   do {
-    const response = await request(app)
+    const response = await api
       .get("/api/clients")
       .query(cursor ? { ...query, cursor } : query);
     expect(response.status).toBe(200);
@@ -35,7 +39,7 @@ async function fetchAllPages(query: Record<string, string | number>) {
 describe("client list pagination", () => {
   it("returns 20 clients per page by default", async () => {
     await insertClients(Array.from({ length: 25 }, (_, i) => `Client ${String(i).padStart(2, "0")}`));
-    const response = await request(app).get("/api/clients");
+    const response = await api.get("/api/clients");
     expect(response.body.items).toHaveLength(20);
     expect(response.body.nextCursor).toEqual(expect.any(String));
   });
@@ -83,7 +87,7 @@ describe("client list pagination", () => {
 
   it("orders names alphabetically regardless of upper or lower case", async () => {
     await insertClients(["beta", "Alpha", "Gamma", "delta"]);
-    const response = await request(app).get("/api/clients");
+    const response = await api.get("/api/clients");
     expect(response.body.items.map((client: { name: string }) => client.name)).toEqual(["Alpha", "beta", "delta", "Gamma"]);
   });
 });
@@ -95,7 +99,7 @@ describe("client list query validation", () => {
     ["2.5", "limit: Limit must be a whole number"],
     ["abc", "limit: Limit must be a number"],
   ])("rejects limit=%s with a clear 400", async (limit, message) => {
-    const response = await request(app).get("/api/clients").query({ limit });
+    const response = await api.get("/api/clients").query({ limit });
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: { message } });
   });
@@ -106,25 +110,25 @@ describe("client list query validation", () => {
     [Buffer.from(JSON.stringify({ name: "A" })).toString("base64url")], // id missing
     [Buffer.from(JSON.stringify({ name: "A", id: -5 })).toString("base64url")],
   ])("rejects the damaged cursor %s with a clear 400", async (cursor) => {
-    const response = await request(app).get("/api/clients").query({ cursor });
+    const response = await api.get("/api/clients").query({ cursor });
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: { message: "cursor: Cursor is invalid. Start again from the first page." } });
   });
 
   it("accepts a cursor it created", async () => {
     await insertClients(["A", "B"]);
-    const response = await request(app).get("/api/clients").query({ cursor: encodeCursor({ name: "A", id: 1 }) });
+    const response = await api.get("/api/clients").query({ cursor: encodeCursor({ name: "A", id: 1 }) });
     expect(response.body.items.map((client: { name: string }) => client.name)).toEqual(["B"]);
   });
 
   it("rejects a repeated search parameter", async () => {
-    const response = await request(app).get("/api/clients?search=a&search=b");
+    const response = await api.get("/api/clients?search=a&search=b");
     expect(response.status).toBe(400);
     expect(response.body.error.message).toBe("search: Search must be text");
   });
 
   it("rejects a search longer than 200 characters", async () => {
-    const response = await request(app).get("/api/clients").query({ search: "a".repeat(201) });
+    const response = await api.get("/api/clients").query({ search: "a".repeat(201) });
     expect(response.status).toBe(400);
     expect(response.body.error.message).toBe("search: Search must be at most 200 characters");
   });

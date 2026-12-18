@@ -1,6 +1,6 @@
 // Every call to the backend goes through apiRequest, so errors are handled in one place.
 
-import type { Client, ClientStatus, Task, TaskStatus } from "./types";
+import type { Client, ClientStatus, Task, TaskStatus, User } from "./types";
 
 /** An API failure with a message that is safe to show to the user. */
 export class ApiError extends Error {
@@ -13,11 +13,20 @@ export class ApiError extends Error {
 }
 
 async function apiRequest<T>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  const headers: Record<string, string> = {
+    // Required by the server's CSRF protection on requests that change data.
+    "X-Requested-With": "tracker",
+  };
+  if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
   let response: Response;
   try {
+    // The login cookie is sent automatically: the API is on the same origin as this page.
     response = await fetch(`/api${path}`, {
       method: options.method ?? "GET",
-      headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
   } catch {
@@ -27,6 +36,12 @@ async function apiRequest<T>(path: string, options: { method?: string; body?: un
 
   const data = await response.json().catch(() => null);
 
+  // Not logged in, or the 8-hour login expired: tell the app to show the login page.
+  // (Not for the login request itself, where 401 just means a wrong password.)
+  if (response.status === 401 && path !== "/auth/login") {
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
+
   if (!response.ok) {
     // Our API always sends { error: { message } }. If it is missing, the API
     // itself is probably down (the dev proxy answers instead).
@@ -35,6 +50,30 @@ async function apiRequest<T>(path: string, options: { method?: string; body?: un
   }
 
   return data as T;
+}
+
+/** Fired on window when any request gets a 401; the App then shows the login page. */
+export const SESSION_EXPIRED_EVENT = "tracker:session-expired";
+
+// ---- Login ----
+
+export function login(email: string, password: string): Promise<{ user: User }> {
+  return apiRequest<{ user: User }>("/auth/login", { method: "POST", body: { email, password } });
+}
+
+export function logout(): Promise<void> {
+  return apiRequest<void>("/auth/logout", { method: "POST" });
+}
+
+/** The logged-in user, or null if nobody is logged in. */
+export async function getCurrentUser(): Promise<User | null> {
+  try {
+    const { user } = await apiRequest<{ user: User }>("/auth/me");
+    return user;
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }
 }
 
 /** The message to show for any error caught in a component. */

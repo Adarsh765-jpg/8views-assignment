@@ -1,8 +1,17 @@
-// `npm run db:setup`: recreates all tables in the development database.
+// `npm run db:setup`: recreates all tables in the development database and adds
+// two demo agencies, each with one user and a few clients and tasks.
 // WARNING: deletes all existing data.
 
+import { readFile } from "node:fs/promises";
+import bcrypt from "bcryptjs";
 import pg from "pg";
 import { applySchema } from "./apply-schema";
+
+export const DEMO_PASSWORD = "password123";
+const DEMO_USERS = [
+  { agency: "Agency A", email: "alice@agency-a.test" },
+  { agency: "Agency B", email: "bob@agency-b.test" },
+];
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -11,10 +20,21 @@ if (!connectionString) {
 
 await applySchema(connectionString);
 
-// TEMPORARY until Phase 7 (login): the API acts as agency 1, so create it.
 const client = new pg.Client({ connectionString });
 await client.connect();
-await client.query("INSERT INTO agencies (name) VALUES ('Demo Agency')");
+
+const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+for (const user of DEMO_USERS) {
+  const agency = await client.query<{ id: number }>("INSERT INTO agencies (name) VALUES ($1) RETURNING id", [user.agency]);
+  await client.query("INSERT INTO users (agency_id, email, password_hash) VALUES ($1, $2, $3)", [
+    agency.rows[0].id,
+    user.email,
+    passwordHash,
+  ]);
+}
+
+await client.query(await readFile(new URL("../db/demo-data.sql", import.meta.url), "utf8"));
 await client.end();
 
-console.log("Database schema created (with Demo Agency, id 1).");
+console.log("Database ready. Demo logins (password for both: password123):");
+for (const user of DEMO_USERS) console.log(`  ${user.email}  (${user.agency})`);

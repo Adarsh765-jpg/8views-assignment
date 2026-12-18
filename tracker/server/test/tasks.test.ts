@@ -1,25 +1,29 @@
-import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { pool } from "../src/db";
-import { insertOtherAgencyClient, insertTask, resetDatabase } from "./helpers";
+import { insertOtherAgencyClient, insertTask, resetDatabase, loginAs, USERS } from "./helpers";
 
 const app = createApp();
 
-beforeEach(resetDatabase);
+// Every test starts with a clean database, logged in as Agency A.
+let api: Awaited<ReturnType<typeof loginAs>>;
+beforeEach(async () => {
+  await resetDatabase();
+  api = await loginAs(app, USERS.agencyA.email);
+});
 afterAll(async () => {
   await pool.end();
 });
 
 async function createClient(name = "Acme") {
-  const response = await request(app).post("/api/clients").send({ name });
+  const response = await api.post("/api/clients").send({ name });
   return response.body.id as number;
 }
 
 describe("POST /api/clients/:id/tasks", () => {
   it("creates a task with status todo and the exact due date", async () => {
     const clientId = await createClient();
-    const response = await request(app)
+    const response = await api
       .post(`/api/clients/${clientId}/tasks`)
       .send({ title: "  Write proposal ", dueDate: "2026-03-15" });
 
@@ -29,7 +33,7 @@ describe("POST /api/clients/:id/tasks", () => {
 
   it("accepts 29 February in a leap year", async () => {
     const clientId = await createClient();
-    const response = await request(app).post(`/api/clients/${clientId}/tasks`).send({ title: "T", dueDate: "2028-02-29" });
+    const response = await api.post(`/api/clients/${clientId}/tasks`).send({ title: "T", dueDate: "2028-02-29" });
     expect(response.status).toBe(201);
   });
 
@@ -43,14 +47,14 @@ describe("POST /api/clients/:id/tasks", () => {
     [{ title: "T", dueDate: "2026-03-15T10:00:00Z" }, "dueDate: Due date must be a real date in YYYY-MM-DD format"],
   ])("rejects %j with a clear 400", async (body, message) => {
     const clientId = await createClient();
-    const response = await request(app).post(`/api/clients/${clientId}/tasks`).send(body);
+    const response = await api.post(`/api/clients/${clientId}/tasks`).send(body);
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: { message } });
   });
 
   it("lists every problem at once", async () => {
     const clientId = await createClient();
-    const response = await request(app).post(`/api/clients/${clientId}/tasks`).send({ title: "", dueDate: "nope" });
+    const response = await api.post(`/api/clients/${clientId}/tasks`).send({ title: "", dueDate: "nope" });
     expect(response.status).toBe(400);
     expect(response.body.error.message).toBe(
       "title: Title cannot be empty; dueDate: Due date must be a real date in YYYY-MM-DD format",
@@ -59,15 +63,15 @@ describe("POST /api/clients/:id/tasks", () => {
 
   it("rejects adding a task to an archived client with 409", async () => {
     const clientId = await createClient();
-    await request(app).post(`/api/clients/${clientId}/archive`);
-    const response = await request(app).post(`/api/clients/${clientId}/tasks`).send({ title: "T", dueDate: "2026-03-15" });
+    await api.post(`/api/clients/${clientId}/archive`);
+    const response = await api.post(`/api/clients/${clientId}/tasks`).send({ title: "T", dueDate: "2026-03-15" });
     expect(response.status).toBe(409);
     expect(response.body.error.message).toBe("Client is archived and cannot be changed");
   });
 
   it("returns 404 for another agency's client and creates nothing", async () => {
     const otherId = await insertOtherAgencyClient("Theirs");
-    const response = await request(app).post(`/api/clients/${otherId}/tasks`).send({ title: "T", dueDate: "2026-03-15" });
+    const response = await api.post(`/api/clients/${otherId}/tasks`).send({ title: "T", dueDate: "2026-03-15" });
     expect(response.status).toBe(404);
     const count = await pool.query("SELECT count(*)::int AS n FROM tasks");
     expect(count.rows[0].n).toBe(0);
@@ -77,7 +81,7 @@ describe("POST /api/clients/:id/tasks", () => {
 describe("GET /api/clients/:id/tasks", () => {
   it("returns an empty list for a client with no tasks", async () => {
     const clientId = await createClient();
-    const response = await request(app).get(`/api/clients/${clientId}/tasks`);
+    const response = await api.get(`/api/clients/${clientId}/tasks`);
     expect(response.status).toBe(200);
     expect(response.body).toEqual([]);
   });
@@ -89,22 +93,22 @@ describe("GET /api/clients/:id/tasks", () => {
     await insertTask(clientId, "Sooner", "2026-01-10");
     await insertTask(otherClientId, "Not mine", "2026-01-01");
 
-    const response = await request(app).get(`/api/clients/${clientId}/tasks`);
+    const response = await api.get(`/api/clients/${clientId}/tasks`);
     expect(response.body.map((t: { title: string }) => t.title)).toEqual(["Sooner", "Later"]);
   });
 
   it("still lists the tasks of an archived client", async () => {
     const clientId = await createClient();
     await insertTask(clientId, "Old work");
-    await request(app).post(`/api/clients/${clientId}/archive`);
-    const response = await request(app).get(`/api/clients/${clientId}/tasks`);
+    await api.post(`/api/clients/${clientId}/archive`);
+    const response = await api.get(`/api/clients/${clientId}/tasks`);
     expect(response.body).toHaveLength(1);
   });
 
   it("returns 404 for another agency's client", async () => {
     const otherId = await insertOtherAgencyClient("Theirs");
     await insertTask(otherId, "Secret");
-    const response = await request(app).get(`/api/clients/${otherId}/tasks`);
+    const response = await api.get(`/api/clients/${otherId}/tasks`);
     expect(response.status).toBe(404);
   });
 });
@@ -114,7 +118,7 @@ describe("PATCH /api/tasks/:id", () => {
     const clientId = await createClient();
     const taskId = await insertTask(clientId, "T");
     for (const status of ["in_progress", "done", "todo"]) {
-      const response = await request(app).patch(`/api/tasks/${taskId}`).send({ status });
+      const response = await api.patch(`/api/tasks/${taskId}`).send({ status });
       expect(response.status).toBe(200);
       expect(response.body.status).toBe(status);
     }
@@ -123,13 +127,13 @@ describe("PATCH /api/tasks/:id", () => {
   it("rejects an unknown status", async () => {
     const clientId = await createClient();
     const taskId = await insertTask(clientId, "T");
-    const response = await request(app).patch(`/api/tasks/${taskId}`).send({ status: "finished" });
+    const response = await api.patch(`/api/tasks/${taskId}`).send({ status: "finished" });
     expect(response.status).toBe(400);
     expect(response.body.error.message).toBe("status: Status must be 'todo', 'in_progress' or 'done'");
   });
 
   it("returns 404 for a task that does not exist", async () => {
-    const response = await request(app).patch("/api/tasks/999").send({ status: "done" });
+    const response = await api.patch("/api/tasks/999").send({ status: "done" });
     expect(response.status).toBe(404);
     expect(response.body.error.message).toBe("Task not found");
   });
@@ -137,15 +141,15 @@ describe("PATCH /api/tasks/:id", () => {
   it("rejects changing a task of an archived client with 409", async () => {
     const clientId = await createClient();
     const taskId = await insertTask(clientId, "T");
-    await request(app).post(`/api/clients/${clientId}/archive`);
-    const response = await request(app).patch(`/api/tasks/${taskId}`).send({ status: "done" });
+    await api.post(`/api/clients/${clientId}/archive`);
+    const response = await api.patch(`/api/tasks/${taskId}`).send({ status: "done" });
     expect(response.status).toBe(409);
   });
 
   it("returns 404 for another agency's task and does not change it", async () => {
     const otherId = await insertOtherAgencyClient("Theirs");
     const taskId = await insertTask(otherId, "Secret");
-    const response = await request(app).patch(`/api/tasks/${taskId}`).send({ status: "done" });
+    const response = await api.patch(`/api/tasks/${taskId}`).send({ status: "done" });
     expect(response.status).toBe(404);
     const stored = await pool.query("SELECT status FROM tasks WHERE id = $1", [taskId]);
     expect(stored.rows[0].status).toBe("todo");

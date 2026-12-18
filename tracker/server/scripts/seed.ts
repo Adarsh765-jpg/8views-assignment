@@ -1,4 +1,4 @@
-// `npm run db:seed`: adds 50,000 clients and 150,000 tasks to agency 1.
+// `npm run db:seed`: adds 50,000 clients and 150,000 tasks to agency 1 (Agency A).
 // Run `npm run db:setup` first.
 
 import { readFile } from "node:fs/promises";

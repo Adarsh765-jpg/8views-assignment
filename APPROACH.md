@@ -76,6 +76,20 @@ Decision on search: `ILIKE '%text%'` cannot use a normal index, so a rare or mis
 
 `ORDER BY name, id` must keep the `id` even though no test fails without it: the index happens to return same-name clients in id order, but without `id` in `ORDER BY`, PostgreSQL is free to return them in any order if it chooses a different plan.
 
+#### Level 3a: login and keeping agencies apart
+- **Login.** `POST /api/auth/login` checks the password with bcrypt (bcryptjs: the same algorithm in plain JavaScript, so installing needs no native build). A wrong email and a wrong password get the same message, and the check takes the same time for both, so neither reveals which emails have accounts.
+- **Token.** A JWT (HS256, signed with `JWT_SECRET`) holds the user id and agency id and expires after 8 hours. It is stored in a cookie marked `HttpOnly` (page JavaScript cannot read it), `SameSite=Lax`, and `Secure` in production (HTTPS only).
+- **Agency comes only from the verified token.** `requireAuth` checks the signature and expiry, accepts only HS256, and puts `agencyId` in `res.locals`. Every query filters by it. Ids sent in the body or URL never choose the agency, and another agency's client or task gives the same 404 as one that does not exist.
+- **CSRF.** Requests that change data must send `X-Requested-With`, and when the browser sends an `Origin` header it must be our frontend (`APP_ORIGIN`). A form on another site cannot add a custom header. A script on another site cannot either, because the API allows no cross-origin requests. Together with `SameSite=Lax`, this needs no extra package.
+- **Tests.** `isolation.test.ts` logs in as both agencies and tries every endpoint against the other agency's data, checking straight in the database that nothing changed. `auth.test.ts` covers forged, unsigned (`alg: none`) and expired tokens, and missing CSRF headers and wrong origins. I removed each protection in turn, and a test failed every time.
+
+Known limitations (chosen to keep it simple):
+- **Logout** only deletes the cookie. A token copied before logout stays valid until it expires (at most 8 hours), because there is no server-side list of revoked tokens.
+- **No refresh tokens.** Users log in again after 8 hours.
+- **No limit on login attempts.** A production version should add rate limiting per IP address and per account.
+- **Deleted users.** A user removed from the database keeps access until the token expires. `/api/auth/me` does check the database, but other routes trust the token.
+- **Changing `JWT_SECRET`** logs everyone out, which is also the emergency way to revoke every token.
+
 ## How I used AI
 - Tools used:
 - 2–3 important prompts I gave and what I did with the answer:

@@ -1,7 +1,8 @@
 import express from "express";
-import { useDemoAgency } from "./agency";
+import { csrfProtection, requireAuth } from "./auth";
 import { pool } from "./db";
 import { errorHandler, notFoundHandler } from "./errors";
+import { authRouter } from "./routes/auth";
 import { clientsRouter } from "./routes/clients";
 import { tasksRouter } from "./routes/tasks";
 
@@ -11,6 +12,10 @@ import { tasksRouter } from "./routes/tasks";
  */
 export function createApp() {
   const app = express();
+
+  // Checked before anything else: requests that change data must prove they
+  // come from our own frontend (see csrfProtection).
+  app.use(csrfProtection);
   app.use(express.json());
 
   app.get("/api/health", async (_req, res) => {
@@ -22,8 +27,12 @@ export function createApp() {
     }
   });
 
-  app.use("/api/clients", useDemoAgency, clientsRouter);
-  app.use("/api/tasks", useDemoAgency, tasksRouter);
+  app.use("/api/auth", authRouter);
+
+  // Everything below needs a logged-in user. requireAuth sets the agency
+  // from the verified login token.
+  app.use("/api/clients", requireAuth, clientsRouter);
+  app.use("/api/tasks", requireAuth, tasksRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
