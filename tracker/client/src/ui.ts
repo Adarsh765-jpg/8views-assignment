@@ -1,0 +1,20 @@
+// Shared Tailwind class lists, so every page's inputs, buttons and cards look the same.
+
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+
+export const inputClass =
+  "rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink shadow-xs placeholder:text-ink-muted " +
+  "focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none disabled:bg-sidebar disabled:text-ink-muted";
+
+export const primaryButtonClass =
+  `rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-black disabled:opacity-50 ${focusRing}`;
+
+export const secondaryButtonClass =
+  "rounded-lg border border-line-strong bg-white px-3 py-1.5 text-sm font-medium text-ink-soft shadow-xs " +
+  `hover:bg-sidebar hover:text-ink disabled:opacity-50 ${focusRing}`;
+
+export const cardClass = "rounded-xl border border-line bg-white shadow-xs";
+
+export const pageTitleClass = "font-serif text-3xl font-semibold tracking-tight text-ink";
+
+export const linkClass = "font-medium text-ink hover:text-accent hover:underline underline-offset-4";

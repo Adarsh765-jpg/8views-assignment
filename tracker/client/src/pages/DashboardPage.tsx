@@ -5,9 +5,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { errorMessage, getDashboard } from "../api";
+import { ClientAvatar } from "../components/ClientAvatar";
 import { EmptyView, ErrorView, LoadingView } from "../components/StatusViews";
 import { formatDueDate } from "../format";
 import { TASK_STATUS_LABELS, type Dashboard } from "../types";
+import { cardClass, linkClass, pageTitleClass } from "../ui";
 
 export function DashboardPage() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
@@ -38,47 +40,46 @@ export function DashboardPage() {
 
   return (
     <main>
-      <h1 className="mb-1 text-2xl font-semibold">Dashboard</h1>
-      <p className="mb-4 text-sm text-slate-600">
+      <h1 className={pageTitleClass}>Dashboard</h1>
+      <p className="mt-1 mb-6 text-sm text-ink-muted">
         Today is {formatDueDate(dashboard.today)} ({dashboard.timeZone}). A task is overdue when its due date is
         before today, it is not done, and its client is not archived.
       </p>
 
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="mb-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Stat label="Active clients" value={dashboard.activeClients} />
         <Stat label="Outstanding tasks" value={dashboard.outstandingTasks} />
         <Stat label="Overdue tasks" value={dashboard.overdueTasks} highlight={dashboard.overdueTasks > 0} />
       </div>
 
-      <h2 className="mb-2 text-lg font-semibold">Overdue tasks by client</h2>
+      <h2 className="mb-3 text-sm font-semibold tracking-wide text-ink-muted uppercase">Overdue tasks by client</h2>
       {dashboard.overdueByClient.length === 0 ? (
         <EmptyView message="Nothing is overdue." />
       ) : (
         <>
           {dashboard.listedOverdueTasks < dashboard.overdueTasks && (
-            <p className="mb-2 text-sm text-slate-600">
+            <p className="mb-3 text-sm text-ink-muted">
               Showing the {dashboard.listedOverdueTasks.toLocaleString("en")} most overdue of{" "}
               {dashboard.overdueTasks.toLocaleString("en")} overdue tasks.
             </p>
           )}
           <div className="space-y-4">
             {dashboard.overdueByClient.map((group) => (
-              <section key={group.clientId} className="rounded-lg border border-slate-200 bg-white">
-                <h3 className="border-b border-slate-200 px-4 py-2 font-semibold">
-                  <Link to={`/clients/${group.clientId}`} className="text-blue-700 hover:underline">
+              <section key={group.clientId} className={`${cardClass} overflow-hidden`}>
+                <h3 className="flex items-center gap-3 border-b border-line bg-paper px-4 py-2.5 text-sm">
+                  <ClientAvatar id={group.clientId} name={group.clientName} />
+                  <Link to={`/clients/${group.clientId}`} className={linkClass}>
                     {group.clientName}
                   </Link>
-                  <span className="ml-2 text-sm font-normal text-slate-500">
-                    {group.tasks.length} overdue
-                  </span>
+                  <span className="text-xs font-normal text-ink-muted">{group.tasks.length} overdue</span>
                 </h3>
-                <ul className="divide-y divide-slate-100">
+                <ul className="divide-y divide-line">
                   {group.tasks.map((task) => (
-                    <li key={task.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
-                      <span className="flex-1 font-medium">{task.title}</span>
-                      <span className="text-slate-600">{TASK_STATUS_LABELS[task.status]}</span>
-                      <span className="text-slate-600">Due {formatDueDate(task.dueDate)}</span>
-                      <span className="rounded-full bg-red-50 px-2 py-0.5 font-semibold text-red-700">
+                    <li key={task.id} className="flex flex-wrap items-center gap-3 px-4 py-2.5 text-sm">
+                      <span className="min-w-40 flex-1 font-medium text-ink">{task.title}</span>
+                      <span className="text-ink-muted">{TASK_STATUS_LABELS[task.status]}</span>
+                      <span className="text-ink-muted">Due {formatDueDate(task.dueDate)}</span>
+                      <span className="rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-700 ring-1 ring-orange-600/20 ring-inset">
                         {task.daysOverdue} {task.daysOverdue === 1 ? "day" : "days"} late
                       </span>
                     </li>
@@ -95,9 +96,9 @@ export function DashboardPage() {
 
 function Stat({ label, value, highlight = false }: { label: string; value: number; highlight?: boolean }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <div className="text-sm text-slate-600">{label}</div>
-      <div className={`mt-1 text-3xl font-semibold ${highlight ? "text-red-700" : "text-slate-900"}`}>
+    <div className={`${cardClass} p-5`}>
+      <div className="text-sm text-ink-muted">{label}</div>
+      <div className={`mt-2 text-4xl font-semibold tracking-tight tabular-nums ${highlight ? "text-orange-700" : "text-ink"}`}>
         {value.toLocaleString("en")}
       </div>
     </div>

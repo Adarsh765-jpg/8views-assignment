@@ -2,22 +2,30 @@
 
 export function LoadingView({ label }: { label: string }) {
   return (
-    <p role="status" className="py-8 text-center text-slate-500">
+    <p role="status" className="flex items-center justify-center gap-3 py-12 text-sm text-ink-muted">
+      <span className="h-4 w-4 animate-spin rounded-full border-2 border-line-strong border-t-accent" />
       {label}
     </p>
   );
 }
 
 export function EmptyView({ message }: { message: string }) {
-  return <p className="rounded-lg border border-dashed border-slate-300 py-8 text-center text-slate-500">{message}</p>;
+  return (
+    <p className="rounded-xl border border-dashed border-line-strong bg-white/60 px-6 py-10 text-center text-sm text-ink-muted">
+      {message}
+    </p>
+  );
 }
 
 export function ErrorView({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
-      <p>{message}</p>
+    <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+      <p className="font-medium">{message}</p>
       {onRetry && (
-        <button onClick={onRetry} className="mt-2 rounded-md bg-red-700 px-3 py-1 text-sm text-white hover:bg-red-800">
+        <button
+          onClick={onRetry}
+          className="mt-3 rounded-lg bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800"
+        >
           Try again
         </button>
       )}
@@ -29,7 +37,7 @@ export function ErrorView({ message, onRetry }: { message: string; onRetry?: () 
 export function InlineError({ message }: { message: string | null }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-1 text-sm text-red-700">
+    <p role="alert" className="mt-2 text-sm text-red-700">
       {message}
     </p>
   );

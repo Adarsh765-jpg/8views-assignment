@@ -13,13 +13,12 @@ import {
   removeDependency,
   updateTaskStatus,
 } from "../api";
+import { ClientAvatar } from "../components/ClientAvatar";
 import { EmptyView, ErrorView, InlineError, LoadingView } from "../components/StatusViews";
-import { TASK_STATUS_LABELS, type Client, type Task, type TaskStatus } from "../types";
 import { formatDueDate } from "../format";
+import { TASK_STATUS_LABELS, type Client, type Task, type TaskStatus } from "../types";
+import { cardClass, inputClass, pageTitleClass, primaryButtonClass } from "../ui";
 import { ClientStatusBadge } from "./ClientsPage";
-
-const inputClass = "rounded-md border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none";
-const buttonClass = "rounded-md bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50";
 
 export function ClientPage() {
   const { id = "" } = useParams();
@@ -59,7 +58,7 @@ export function ClientPage() {
   }, [id, reloadCount]);
 
   const backLink = (
-    <Link to="/" className="text-sm text-blue-700 hover:underline">
+    <Link to="/" className="text-sm font-medium text-ink-muted hover:text-accent">
       ← All clients
     </Link>
   );
@@ -94,6 +93,7 @@ export function ClientPage() {
   }
 
   const isArchived = client.archivedAt !== null;
+  const openCount = tasks.filter((task) => task.status !== "done").length;
 
   // After a status or dependency change, load the list again: one change can
   // block or unblock other tasks too, and the server is the source of truth.
@@ -111,24 +111,32 @@ export function ClientPage() {
   return (
     <main>
       {backLink}
-      <div className="mt-2 mb-4 flex items-center gap-3">
-        <h1 className="text-2xl font-semibold">{client.name}</h1>
-        <ClientStatusBadge status={client.status} />
+      <div className="mt-4 mb-6 flex items-center gap-4">
+        <ClientAvatar id={client.id} name={client.name} size="lg" />
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className={pageTitleClass}>{client.name}</h1>
+            <ClientStatusBadge status={client.status} />
+          </div>
+          <p className="mt-0.5 text-sm text-ink-muted">
+            {tasks.length} {tasks.length === 1 ? "task" : "tasks"} · {openCount} still open
+          </p>
+        </div>
       </div>
 
       {isArchived && (
-        <p className="mb-4 rounded-lg border border-slate-300 bg-slate-100 p-3 text-slate-700">
+        <p className="mb-6 rounded-xl border border-line-strong bg-sidebar px-4 py-3 text-sm text-ink-soft">
           This client is archived. Its tasks are shown read-only.
         </p>
       )}
 
       {!isArchived && <NewTaskForm clientId={client.id} onCreated={addTask} />}
 
-      <h2 className="mt-6 mb-2 text-lg font-semibold">Tasks</h2>
+      <h2 className="mt-8 mb-3 text-sm font-semibold tracking-wide text-ink-muted uppercase">Tasks</h2>
       {tasks.length === 0 ? (
         <EmptyView message={isArchived ? "This client had no tasks." : "No tasks yet. Add the first one above."} />
       ) : (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+        <ul className="space-y-3">
           {tasks.map((task) => (
             <TaskRow key={task.id} task={task} allTasks={tasks} readOnly={isArchived} onChanged={reloadTasks} />
           ))}
@@ -161,14 +169,14 @@ function NewTaskForm({ clientId, onCreated }: { clientId: number; onCreated: (ta
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-lg border border-slate-200 bg-white p-4">
+    <form onSubmit={handleSubmit} className={`${cardClass} p-4`}>
       <div className="flex flex-wrap gap-3">
         <input
           value={title}
           onChange={(event) => setTitle(event.target.value)}
           placeholder="New task title"
           aria-label="New task title"
-          className={`${inputClass} flex-1`}
+          className={`${inputClass} min-w-48 flex-1`}
         />
         <input
           type="date"
@@ -177,13 +185,21 @@ function NewTaskForm({ clientId, onCreated }: { clientId: number; onCreated: (ta
           aria-label="Due date"
           className={inputClass}
         />
-        <button type="submit" disabled={saving} className={buttonClass}>
+        <button type="submit" disabled={saving} className={primaryButtonClass}>
           {saving ? "Adding…" : "Add task"}
         </button>
       </div>
       <InlineError message={error} />
     </form>
   );
+}
+
+// The coloured strip on the left of each task card.
+function stripeClass(task: Task): string {
+  if (task.status === "done") return "border-l-emerald-400";
+  if (task.blocked) return "border-l-amber-400";
+  if (task.status === "in_progress") return "border-l-accent";
+  return "border-l-line-strong";
 }
 
 function TaskRow({
@@ -227,21 +243,25 @@ function TaskRow({
   }
 
   return (
-    <li className="p-4">
+    <li className={`${cardClass} border-l-4 px-4 py-3 ${stripeClass(task)}`}>
       <div className="flex flex-wrap items-center gap-3">
-        <span className={`flex-1 font-medium ${task.status === "done" ? "text-slate-400 line-through" : ""}`}>
+        <span
+          className={`min-w-40 flex-1 text-sm font-semibold ${task.status === "done" ? "text-ink-muted line-through" : "text-ink"}`}
+        >
           {task.title}
         </span>
         {task.blocked && (
-          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">Blocked</span>
+          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20 ring-inset">
+            Blocked
+          </span>
         )}
-        <span className="text-sm text-slate-600">Due {formatDueDate(task.dueDate)}</span>
+        <span className="text-sm text-ink-muted">Due {formatDueDate(task.dueDate)}</span>
         <select
           value={task.status}
           onChange={(event) => change(() => updateTaskStatus(task.id, event.target.value as TaskStatus))}
           disabled={readOnly || saving}
           aria-label={`Status of ${task.title}`}
-          className={`${inputClass} py-1`}
+          className={`${inputClass} py-1.5`}
         >
           {Object.entries(TASK_STATUS_LABELS).map(([value, label]) => (
             <option key={value} value={value}>
@@ -252,15 +272,15 @@ function TaskRow({
       </div>
 
       {(prerequisites.length > 0 || !readOnly) && (
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
-          <span className="text-slate-600">{prerequisites.length > 0 ? "Waits for:" : "Waits for nothing."}</span>
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-ink-muted">{prerequisites.length > 0 ? "Waits for:" : "Waits for nothing."}</span>
           {prerequisites.map((prerequisite) => (
             <span
               key={prerequisite.id}
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 ${
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ring-1 ring-inset ${
                 prerequisite.status === "done"
-                  ? "border-green-200 bg-green-50 text-green-800"
-                  : "border-amber-200 bg-amber-50 text-amber-800"
+                  ? "bg-emerald-50 text-emerald-700 ring-emerald-600/15"
+                  : "bg-amber-50 text-amber-800 ring-amber-600/20"
               }`}
             >
               {prerequisite.status === "done" ? "✓" : "○"} {prerequisite.title}
@@ -269,7 +289,7 @@ function TaskRow({
                   onClick={() => change(() => removeDependency(task.id, prerequisite.id))}
                   disabled={saving}
                   aria-label={`Stop ${task.title} waiting for ${prerequisite.title}`}
-                  className="ml-1 text-slate-500 hover:text-red-700"
+                  className="ml-0.5 rounded-full px-1 text-current opacity-60 hover:opacity-100"
                 >
                   ×
                 </button>
@@ -282,7 +302,7 @@ function TaskRow({
               onChange={(event) => change(() => addDependency(task.id, Number(event.target.value)))}
               disabled={saving}
               aria-label={`Add a task that ${task.title} waits for`}
-              className="rounded-md border border-slate-300 px-2 py-0.5 text-sm text-slate-600"
+              className="rounded-full border border-dashed border-line-strong bg-white px-2.5 py-0.5 text-xs text-ink-soft hover:border-accent hover:text-accent focus:border-accent focus:outline-none"
             >
               <option value="">+ Add a task it waits for…</option>
               {candidates.map((other) => (

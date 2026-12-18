@@ -1,1 +1,21 @@
 @import "tailwindcss";
+
+/*
+ * The "Paper" theme: warm off-white, calm grey-brown text, one purple accent.
+ * Every colour used by the pages is named here, so the look can be changed in one place.
+ * Tailwind turns each --color-x into classes like bg-x, text-x and border-x.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+
+  --color-paper: #fbfbfa; /* page background */
+  --color-sidebar: #f4f3f0;
+  --color-line: #ebe9e4; /* card borders and dividers */
+  --color-line-strong: #dedcd6; /* input borders */
+  --color-ink: #1f1f1d; /* main text and primary buttons */
+  --color-ink-soft: #55544f;
+  --color-ink-muted: #8a8984;
+  --color-accent: #6d4ed8; /* links, focus rings, highlights */
+  --color-accent-soft: #efe9ff;
+}

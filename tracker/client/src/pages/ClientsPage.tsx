@@ -3,12 +3,10 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { archiveClient, createClient, errorMessage, listClients, updateClient } from "../api";
+import { ClientAvatar } from "../components/ClientAvatar";
 import { EmptyView, ErrorView, InlineError, LoadingView } from "../components/StatusViews";
 import type { Client, ClientStatus } from "../types";
-
-const inputClass = "rounded-md border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none";
-const buttonClass = "rounded-md bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50";
-const smallButtonClass = "rounded-md border border-slate-300 px-3 py-1 text-sm hover:bg-slate-100 disabled:opacity-50";
+import { cardClass, inputClass, linkClass, pageTitleClass, primaryButtonClass, secondaryButtonClass } from "../ui";
 
 export function ClientsPage() {
   const [searchInput, setSearchInput] = useState("");
@@ -76,20 +74,24 @@ export function ClientsPage() {
 
   return (
     <main>
-      <h1 className="mb-4 text-2xl font-semibold">Clients</h1>
+      <h1 className={pageTitleClass}>Clients</h1>
+      <p className="mt-1 mb-6 text-sm text-ink-muted">Everyone your agency works for, A to Z.</p>
 
       <NewClientForm onCreated={reload} />
 
-      <div className="my-4 flex items-center gap-3">
-        <input
-          type="search"
-          value={searchInput}
-          onChange={(event) => setSearchInput(event.target.value)}
-          placeholder="Search clients by name"
-          aria-label="Search clients by name"
-          className={`${inputClass} w-full max-w-sm`}
-        />
-        {loading && clients !== null && <span className="text-sm text-slate-500">Searching…</span>}
+      <div className="mt-8 mb-3 flex items-center gap-3">
+        <div className="relative w-full max-w-sm">
+          <SearchIcon />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+            placeholder="Search clients by name"
+            aria-label="Search clients by name"
+            className={`${inputClass} w-full pl-9`}
+          />
+        </div>
+        {loading && clients !== null && <span className="text-sm text-ink-muted">Searching…</span>}
       </div>
 
       {error ? (
@@ -100,14 +102,14 @@ export function ClientsPage() {
         <EmptyView message={search ? `No clients match "${search}".` : "No clients yet. Add your first client above."} />
       ) : (
         <>
-          <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+          <ul className={`${cardClass} divide-y divide-line overflow-hidden`}>
             {clients.map((client) => (
               <ClientRow key={client.id} client={client} onChanged={reload} />
             ))}
           </ul>
           {nextCursor !== null && (
             <div className="mt-4 text-center">
-              <button onClick={loadMore} disabled={loadingMore || loading} className={smallButtonClass}>
+              <button onClick={loadMore} disabled={loadingMore || loading} className={secondaryButtonClass}>
                 {loadingMore ? "Loading…" : "Load more"}
               </button>
               <InlineError message={loadMoreError} />
@@ -142,17 +144,17 @@ function NewClientForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="rounded-lg border border-slate-200 bg-white p-4">
+    <form onSubmit={handleSubmit} className={`${cardClass} p-4`}>
       <div className="flex flex-wrap gap-3">
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
           placeholder="New client name"
           aria-label="New client name"
-          className={`${inputClass} flex-1`}
+          className={`${inputClass} min-w-48 flex-1`}
         />
         <StatusSelect value={status} onChange={setStatus} label="New client status" />
-        <button type="submit" disabled={saving} className={buttonClass}>
+        <button type="submit" disabled={saving} className={primaryButtonClass}>
           {saving ? "Adding…" : "Add client"}
         </button>
       </div>
@@ -205,19 +207,19 @@ function ClientRow({ client, onChanged }: { client: Client; onChanged: () => voi
 
   if (editing) {
     return (
-      <li className="p-4">
+      <li className="bg-paper px-4 py-3">
         <form onSubmit={handleSave} className="flex flex-wrap gap-3">
           <input
             value={name}
             onChange={(event) => setName(event.target.value)}
             aria-label="Client name"
-            className={`${inputClass} flex-1`}
+            className={`${inputClass} min-w-48 flex-1`}
           />
           <StatusSelect value={status} onChange={setStatus} label="Client status" />
-          <button type="submit" disabled={saving} className={buttonClass}>
+          <button type="submit" disabled={saving} className={primaryButtonClass}>
             {saving ? "Saving…" : "Save"}
           </button>
-          <button type="button" onClick={() => setEditing(false)} disabled={saving} className={smallButtonClass}>
+          <button type="button" onClick={() => setEditing(false)} disabled={saving} className={secondaryButtonClass}>
             Cancel
           </button>
         </form>
@@ -227,18 +229,24 @@ function ClientRow({ client, onChanged }: { client: Client; onChanged: () => voi
   }
 
   return (
-    <li className="p-4">
-      <div className="flex items-center gap-3">
-        <Link to={`/clients/${client.id}`} className="flex-1 font-medium text-blue-700 hover:underline">
-          {client.name}
-        </Link>
-        <ClientStatusBadge status={client.status} />
-        <button onClick={startEditing} disabled={saving} className={smallButtonClass}>
-          Edit
-        </button>
-        <button onClick={handleArchive} disabled={saving} className={smallButtonClass}>
-          Archive
-        </button>
+    <li className="px-4 py-3 hover:bg-paper">
+      {/* On narrow screens the badge and buttons wrap onto a second line instead of squeezing the name. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
+          <ClientAvatar id={client.id} name={client.name} />
+          <Link to={`/clients/${client.id}`} className={`${linkClass} truncate text-sm`}>
+            {client.name}
+          </Link>
+        </div>
+        <div className="ml-auto flex items-center gap-3">
+          <ClientStatusBadge status={client.status} />
+          <button onClick={startEditing} disabled={saving} className={secondaryButtonClass}>
+            Edit
+          </button>
+          <button onClick={handleArchive} disabled={saving} className={secondaryButtonClass}>
+            Archive
+          </button>
+        </div>
       </div>
       <InlineError message={error} />
     </li>
@@ -268,10 +276,27 @@ function StatusSelect({
 }
 
 export function ClientStatusBadge({ status }: { status: ClientStatus }) {
-  const colors = status === "active" ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-800";
+  const colors =
+    status === "active" ? "bg-emerald-50 text-emerald-700 ring-emerald-600/15" : "bg-amber-50 text-amber-800 ring-amber-600/20";
   return (
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${colors}`}>
+    <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset ${colors}`}>
       {status === "active" ? "Active" : "Paused"}
     </span>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-muted"
+    >
+      <circle cx="9" cy="9" r="6" />
+      <path d="m13.5 13.5 4 4" strokeLinecap="round" />
+    </svg>
   );
 }

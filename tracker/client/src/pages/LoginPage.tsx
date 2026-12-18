@@ -2,8 +2,7 @@ import { type FormEvent, useState } from "react";
 import { errorMessage, login } from "../api";
 import { InlineError } from "../components/StatusViews";
 import type { User } from "../types";
-
-const inputClass = "w-full rounded-md border border-slate-300 px-3 py-2 focus:border-blue-500 focus:outline-none";
+import { inputClass, primaryButtonClass } from "../ui";
 
 export function LoginPage({ onLoggedIn }: { onLoggedIn: (user: User) => void }) {
   const [email, setEmail] = useState("");
@@ -25,41 +24,49 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (user: User) => void }) 
   }
 
   return (
-    <main className="mx-auto mt-12 max-w-sm">
-      <h1 className="mb-4 text-2xl font-semibold">Log in</h1>
-      <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border border-slate-200 bg-white p-6">
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">Email</span>
-          <input
-            type="email"
-            autoComplete="username"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            className={inputClass}
-          />
-        </label>
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">Password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            className={inputClass}
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full rounded-md bg-blue-700 px-4 py-2 font-medium text-white hover:bg-blue-800 disabled:opacity-50"
-        >
-          {saving ? "Logging in…" : "Log in"}
-        </button>
-        <InlineError message={error} />
-      </form>
-      <p className="mt-4 text-center text-sm text-slate-500">
-        Demo: alice@agency-a.test or bob@agency-b.test, password <code>password123</code>
-      </p>
+    <main className="flex min-h-screen items-center justify-center px-4 py-12">
+      <div className="w-full max-w-sm">
+        <div className="mb-8 flex items-center justify-center gap-2 font-semibold text-ink">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-sm font-bold text-white">T</span>
+          Client &amp; Task Tracker
+        </div>
+
+        <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-white p-8 shadow-sm">
+          <h1 className="font-serif text-2xl font-semibold tracking-tight">Log in</h1>
+          <p className="mt-1 mb-6 text-sm text-ink-muted">Welcome back. Sign in to your agency.</p>
+
+          <label className="mb-4 block">
+            <span className="mb-1.5 block text-sm font-medium text-ink-soft">Email</span>
+            <input
+              type="email"
+              autoComplete="username"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              className={`${inputClass} w-full`}
+            />
+          </label>
+          <label className="mb-6 block">
+            <span className="mb-1.5 block text-sm font-medium text-ink-soft">Password</span>
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              className={`${inputClass} w-full`}
+            />
+          </label>
+          <button type="submit" disabled={saving} className={`${primaryButtonClass} w-full py-2.5`}>
+            {saving ? "Logging in…" : "Log in"}
+          </button>
+          <InlineError message={error} />
+        </form>
+
+        <div className="mt-4 rounded-xl border border-line bg-sidebar px-4 py-3 text-xs text-ink-soft">
+          <p className="mb-1 font-semibold text-ink">Demo accounts (password: password123)</p>
+          <p>alice@agency-a.test (Agency A)</p>
+          <p>bob@agency-b.test (Agency B)</p>
+        </div>
+      </div>
     </main>
   );
 }
