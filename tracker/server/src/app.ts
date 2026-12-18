@@ -1,6 +1,9 @@
 import express from "express";
+import { useDemoAgency } from "./agency";
 import { pool } from "./db";
 import { errorHandler, notFoundHandler } from "./errors";
+import { clientsRouter } from "./routes/clients";
+import { tasksRouter } from "./routes/tasks";
 
 /**
  * Builds the Express app without starting it, so tests can send requests to
@@ -18,6 +21,9 @@ export function createApp() {
       res.status(503).json({ status: "error", database: "unreachable" });
     }
   });
+
+  app.use("/api/clients", useDemoAgency, clientsRouter);
+  app.use("/api/tasks", useDemoAgency, tasksRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
