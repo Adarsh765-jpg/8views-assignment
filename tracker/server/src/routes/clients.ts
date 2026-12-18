@@ -4,6 +4,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { getAgencyId } from "../agency";
+import { decodeCursor, encodeCursor } from "../cursor";
 import * as clients from "../services/clients";
 import * as tasks from "../services/tasks";
 import { idParamSchema, parseInput } from "../validation";
@@ -25,8 +26,28 @@ const updateClientSchema = z
   .object({ name: clientName.optional(), status: clientStatus.optional() })
   .refine((body) => body.name !== undefined || body.status !== undefined, "Send a name and/or a status to change");
 
+const DEFAULT_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
 const listClientsQuerySchema = z.object({
-  search: z.string().trim().max(200, "Search must be at most 200 characters").optional(),
+  search: z.string({ error: "Search must be text" }).trim().max(200, "Search must be at most 200 characters").optional(),
+  limit: z.coerce
+    .number({ error: "Limit must be a number" })
+    .int("Limit must be a whole number")
+    .min(1, "Limit must be at least 1")
+    .max(MAX_PAGE_SIZE, `Limit must be at most ${MAX_PAGE_SIZE}`)
+    .default(DEFAULT_PAGE_SIZE),
+  cursor: z
+    .string({ error: "Cursor must be text" })
+    .transform((text, context) => {
+      const cursor = decodeCursor(text);
+      if (cursor === null) {
+        context.addIssue({ code: "custom", message: "Cursor is invalid. Start again from the first page." });
+        return z.NEVER;
+      }
+      return cursor;
+    })
+    .optional(),
 });
 
 const createTaskSchema = z.object({
@@ -41,8 +62,12 @@ const createTaskSchema = z.object({
 export const clientsRouter = Router();
 
 clientsRouter.get("/", async (req, res) => {
-  const { search } = parseInput(listClientsQuerySchema, req.query);
-  res.json(await clients.listClients(getAgencyId(res), search));
+  const options = parseInput(listClientsQuerySchema, req.query);
+  const page = await clients.listClients(getAgencyId(res), options);
+  res.json({
+    items: page.items,
+    nextCursor: page.nextCursor ? encodeCursor(page.nextCursor) : null,
+  });
 });
 
 clientsRouter.post("/", async (req, res) => {

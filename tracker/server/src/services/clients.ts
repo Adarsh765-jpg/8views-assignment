@@ -24,18 +24,71 @@ const CLIENT_COLUMNS = `
   created_at AS "createdAt",
   updated_at AS "updatedAt"`;
 
-/** Non-archived clients, A–Z, optionally filtered by a name search (case-insensitive, matches anywhere). */
-export async function listClients(agencyId: number, search?: string): Promise<Client[]> {
-  const result = await pool.query<Client>(
-    `SELECT ${CLIENT_COLUMNS}
-       FROM clients
-      WHERE agency_id = $1
-        AND archived_at IS NULL
-        AND ($2::text IS NULL OR name ILIKE '%' || $2 || '%')
-      ORDER BY name, id`,
-    [agencyId, search ? escapeLikePattern(search) : null],
-  );
-  return result.rows;
+/** Where the previous page ended: the last client's name and id. */
+export interface ClientCursor {
+  name: string;
+  id: number;
+}
+
+export interface ClientPage {
+  items: Client[];
+  nextCursor: ClientCursor | null; // null = this is the last page
+}
+
+export interface ListClientsOptions {
+  search?: string;
+  cursor?: ClientCursor;
+  limit: number;
+}
+
+/**
+ * Builds the SQL for one page of non-archived clients, ordered A–Z by (name, id).
+ *
+ * Keyset pagination: instead of OFFSET (which reads and throws away every
+ * earlier row), we ask for rows that come after the last row of the previous
+ * page: (name, id) > (cursor.name, cursor.id). The id breaks ties between
+ * clients with the same name, so every client has exactly one position.
+ *
+ * We fetch limit + 1 rows: if the extra row exists, there is another page.
+ * Exported so the benchmark script can EXPLAIN exactly the same query.
+ */
+export function buildListClientsQuery(agencyId: number, options: ListClientsOptions) {
+  const params: unknown[] = [agencyId];
+  const conditions = ["agency_id = $1", "archived_at IS NULL"];
+
+  if (options.search) {
+    params.push(escapeLikePattern(options.search));
+    conditions.push(`name ILIKE '%' || $${params.length} || '%'`);
+  }
+  if (options.cursor) {
+    params.push(options.cursor.name, options.cursor.id);
+    conditions.push(`(name, id) > ($${params.length - 1}, $${params.length})`);
+  }
+  params.push(options.limit + 1);
+
+  const text = `
+    SELECT ${CLIENT_COLUMNS}
+      FROM clients
+     WHERE ${conditions.join(" AND ")}
+     ORDER BY name, id
+     LIMIT $${params.length}`;
+
+  return { text, params };
+}
+
+/** One page of non-archived clients, A–Z, optionally filtered by name (case-insensitive, matches anywhere). */
+export async function listClients(agencyId: number, options: ListClientsOptions): Promise<ClientPage> {
+  const { text, params } = buildListClientsQuery(agencyId, options);
+  const result = await pool.query<Client>(text, params);
+
+  const hasMore = result.rows.length > options.limit;
+  const items = hasMore ? result.rows.slice(0, options.limit) : result.rows;
+  const lastItem = items[items.length - 1];
+
+  return {
+    items,
+    nextCursor: hasMore ? { name: lastItem.name, id: lastItem.id } : null,
+  };
 }
 
 export async function createClient(agencyId: number, input: { name: string; status: ClientStatus }): Promise<Client> {

@@ -1,6 +1,6 @@
 // Client list: search, create, edit in place, archive.
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { archiveClient, createClient, errorMessage, listClients, updateClient } from "../api";
 import { EmptyView, ErrorView, InlineError, LoadingView } from "../components/StatusViews";
@@ -14,9 +14,17 @@ export function ClientsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [clients, setClients] = useState<Client[] | null>(null); // null = not loaded yet
+  const [nextCursor, setNextCursor] = useState<string | null>(null); // null = no more pages
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+
+  // Every request gets a number. Only the newest request may update the page,
+  // so an old, slow response (an earlier search, or "Load more" for a search
+  // that has since changed) can never overwrite newer results.
+  const latestRequest = useRef(0);
 
   const reload = () => setReloadCount((count) => count + 1);
 
@@ -26,29 +34,45 @@ export function ClientsPage() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  // Load clients whenever the search changes or a reload is requested.
+  // Load the FIRST page whenever the search changes or a reload is requested.
   useEffect(() => {
-    // If a newer request starts before this one finishes, ignore this one's
-    // result, so an old, slow response can never overwrite newer results.
-    let ignore = false;
+    const requestNumber = ++latestRequest.current;
     setLoading(true);
+    setLoadingMore(false);
     setError(null);
+    setLoadMoreError(null);
 
     listClients(search)
-      .then((result) => {
-        if (!ignore) setClients(result);
+      .then((page) => {
+        if (requestNumber !== latestRequest.current) return;
+        setClients(page.items);
+        setNextCursor(page.nextCursor);
       })
       .catch((err) => {
-        if (!ignore) setError(errorMessage(err));
+        if (requestNumber === latestRequest.current) setError(errorMessage(err));
       })
       .finally(() => {
-        if (!ignore) setLoading(false);
+        if (requestNumber === latestRequest.current) setLoading(false);
       });
-
-    return () => {
-      ignore = true;
-    };
   }, [search, reloadCount]);
+
+  // Add the next page to the end of the list.
+  async function loadMore() {
+    if (nextCursor === null) return;
+    const requestNumber = ++latestRequest.current;
+    setLoadingMore(true);
+    setLoadMoreError(null);
+    try {
+      const page = await listClients(search, nextCursor);
+      if (requestNumber !== latestRequest.current) return;
+      setClients((current) => [...(current ?? []), ...page.items]);
+      setNextCursor(page.nextCursor);
+    } catch (err) {
+      if (requestNumber === latestRequest.current) setLoadMoreError(errorMessage(err));
+    } finally {
+      if (requestNumber === latestRequest.current) setLoadingMore(false);
+    }
+  }
 
   return (
     <main>
@@ -75,11 +99,21 @@ export function ClientsPage() {
       ) : clients.length === 0 ? (
         <EmptyView message={search ? `No clients match "${search}".` : "No clients yet. Add your first client above."} />
       ) : (
-        <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
-          {clients.map((client) => (
-            <ClientRow key={client.id} client={client} onChanged={reload} />
-          ))}
-        </ul>
+        <>
+          <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 bg-white">
+            {clients.map((client) => (
+              <ClientRow key={client.id} client={client} onChanged={reload} />
+            ))}
+          </ul>
+          {nextCursor !== null && (
+            <div className="mt-4 text-center">
+              <button onClick={loadMore} disabled={loadingMore || loading} className={smallButtonClass}>
+                {loadingMore ? "Loading…" : "Load more"}
+              </button>
+              <InlineError message={loadMoreError} />
+            </div>
+          )}
+        </>
       )}
     </main>
   );

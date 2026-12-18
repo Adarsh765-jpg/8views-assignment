@@ -45,7 +45,7 @@ describe("GET /api/clients", () => {
   it("returns an empty list when there are no clients", async () => {
     const response = await request(app).get("/api/clients");
     expect(response.status).toBe(200);
-    expect(response.body).toEqual([]);
+    expect(response.body).toEqual({ items: [], nextCursor: null });
   });
 
   it("lists clients A-Z and hides archived ones", async () => {
@@ -55,7 +55,7 @@ describe("GET /api/clients", () => {
     await request(app).post(`/api/clients/${archived.id}/archive`);
 
     const response = await request(app).get("/api/clients");
-    expect(response.body.map((c: { name: string }) => c.name)).toEqual(["alpha", "Zeta"]);
+    expect(response.body.items.map((c: { name: string }) => c.name)).toEqual(["alpha", "Zeta"]);
   });
 
   it("searches by name, case-insensitively, anywhere in the name", async () => {
@@ -64,7 +64,7 @@ describe("GET /api/clients", () => {
     await createClient({ name: "ACME Foods" });
 
     const response = await request(app).get("/api/clients").query({ search: "acme" });
-    expect(response.body.map((c: { name: string }) => c.name)).toEqual(["ACME Foods", "Acme Pvt Ltd"]);
+    expect(response.body.items.map((c: { name: string }) => c.name)).toEqual(["ACME Foods", "Acme Pvt Ltd"]);
   });
 
   it("treats % and _ in the search as normal characters, not wildcards", async () => {
@@ -73,23 +73,23 @@ describe("GET /api/clients", () => {
     await createClient({ name: "a_b Studio" });
 
     const percent = await request(app).get("/api/clients").query({ search: "%" });
-    expect(percent.body.map((c: { name: string }) => c.name)).toEqual(["50% Off Store"]);
+    expect(percent.body.items.map((c: { name: string }) => c.name)).toEqual(["50% Off Store"]);
 
     const underscore = await request(app).get("/api/clients").query({ search: "_" });
-    expect(underscore.body.map((c: { name: string }) => c.name)).toEqual(["a_b Studio"]);
+    expect(underscore.body.items.map((c: { name: string }) => c.name)).toEqual(["a_b Studio"]);
   });
 
   it("ignores a blank search", async () => {
     await createClient({ name: "Acme" });
     const response = await request(app).get("/api/clients").query({ search: "   " });
-    expect(response.body).toHaveLength(1);
+    expect(response.body.items).toHaveLength(1);
   });
 
   it("never lists another agency's clients", async () => {
     await createClient({ name: "Mine" });
     await insertOtherAgencyClient("Theirs");
     const response = await request(app).get("/api/clients");
-    expect(response.body.map((c: { name: string }) => c.name)).toEqual(["Mine"]);
+    expect(response.body.items.map((c: { name: string }) => c.name)).toEqual(["Mine"]);
   });
 });
 

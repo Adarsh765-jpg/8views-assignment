@@ -41,6 +41,17 @@ CREATE TABLE tasks (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- The client list query is: one agency, not archived, ordered by (name, id),
+-- starting after a cursor. This index holds exactly those rows in exactly that
+-- order, so any page - first or 2,000th - is a short index range read.
+-- It is partial (WHERE archived_at IS NULL) so archived clients take no space in it.
+CREATE INDEX clients_list_idx ON clients (agency_id, name, id) WHERE archived_at IS NULL;
+
+-- PostgreSQL does not index foreign keys automatically. Without this, showing
+-- one client's tasks would scan every task in the table. Including due_date
+-- and id also returns them already in the order the page shows them.
+CREATE INDEX tasks_client_due_idx ON tasks (client_id, due_date, id);
+
 -- "task_id depends on depends_on_task_id": the second must be done before the first can start.
 CREATE TABLE task_dependencies (
   task_id            integer NOT NULL REFERENCES tasks (id) ON DELETE CASCADE,

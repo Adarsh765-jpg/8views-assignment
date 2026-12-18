@@ -44,9 +44,17 @@ export function errorMessage(error: unknown): string {
 
 // ---- Clients ----
 
-export function listClients(search: string): Promise<Client[]> {
-  const query = search ? `?search=${encodeURIComponent(search)}` : "";
-  return apiRequest<Client[]>(`/clients${query}`);
+export interface ClientPage {
+  items: Client[];
+  nextCursor: string | null; // send back to get the next page; null = no more pages
+}
+
+export function listClients(search: string, cursor?: string): Promise<ClientPage> {
+  const query = new URLSearchParams();
+  if (search) query.set("search", search);
+  if (cursor) query.set("cursor", cursor);
+  const queryText = query.toString();
+  return apiRequest<ClientPage>(`/clients${queryText ? `?${queryText}` : ""}`);
 }
 
 export function getClient(id: string): Promise<Client> {

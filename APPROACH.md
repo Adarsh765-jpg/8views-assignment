@@ -47,6 +47,35 @@ Full design: [`algorithms/src/problem2/level4-design.md`](algorithms/src/problem
 
 Summary: convert everyone's working hours and busy times to one shared UTC timeline for the chosen date, using the person's time zone name (not a fixed offset, because daylight saving changes it). Each person's free blocks are then their own working window minus their busy times. The Level 3 counting finds the earliest slot for everyone, or the slot for the most people. The slot is converted back to each person's local time for display. The main code change is that the working window becomes a parameter per person instead of the fixed 09:00–18:00.
 
+### Problem 4
+- How I understood it (in my own words, including any assumptions I made):
+- Options I considered, and why I picked this one:
+- How far I got (which level) and what stopped me:
+- How I checked it works (tests, tricky inputs I tried):
+- Cost (Big-O) and where it would break at large scale:
+
+#### Level 2: pagination and indexes (measured)
+Keyset pagination ordered by `(name, id)`: each page asks for clients after the last one seen, `WHERE (name, id) > (cursorName, cursorId) ORDER BY name, id LIMIT 21`. The id breaks ties between clients with the same name, so no client is skipped or repeated. Unlike `OFFSET`, the database never reads and throws away earlier rows.
+
+Indexes:
+- `clients (agency_id, name, id) WHERE archived_at IS NULL`: matches the list query exactly (one agency, not archived, in name order). Partial, so archived clients take no space.
+- `tasks (client_id, due_date, id)`: PostgreSQL does not index foreign keys automatically. Without it, every client page scans all tasks.
+
+Measured with `npm run db:benchmark` on 50,000 clients (47,555 not archived) and 150,000 tasks. Median of 15 runs:
+
+| Query | With indexes | Without indexes |
+|---|---|---|
+| First page | 0.69 ms (reads 21 rows) | 11.3 ms (reads 50,000 rows and sorts) |
+| Page at client 40,000, keyset | 0.66 ms (reads 21 rows) | 7.3 ms |
+| Page at client 40,000, OFFSET (comparison) | 11.1 ms (reads 40,021 rows) | 107 ms |
+| Search "ocean" (common) | 1.27 ms | 21 ms |
+| Search "zzz" (no match) | 19 ms (full scan) | 19 ms |
+| One client's tasks | 0.51 ms (reads 3 rows) | 7.7 ms (reads 150,000 rows) |
+
+Decision on search: `ILIKE '%text%'` cannot use a normal index, so a rare or missing search word scans every client (about 20 ms at 50,000). That is acceptable at this size, so I did not add a trigram (`pg_trgm`) index. It would become worth adding at roughly 500,000 clients, where the scan would take about 200 ms. Common words stay fast because matches are found early while reading in name order.
+
+`ORDER BY name, id` must keep the `id` even though no test fails without it: the index happens to return same-name clients in id order, but without `id` in `ORDER BY`, PostgreSQL is free to return them in any order if it chooses a different plan.
+
 ## How I used AI
 - Tools used:
 - 2–3 important prompts I gave and what I did with the answer:

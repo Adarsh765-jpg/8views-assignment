@@ -7,7 +7,9 @@
     "start": "tsx --env-file=../../.env src/server.ts",
     "db:setup": "tsx --env-file=../../.env scripts/setup-db.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:seed": "tsx --env-file=../../.env scripts/seed.ts",
+    "db:benchmark": "tsx --env-file=../../.env scripts/benchmark.ts"
   },
   "dependencies": {
     "express": "^5.3.0",
