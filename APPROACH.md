@@ -5,9 +5,18 @@
 ### Problem 1
 - How I understood it (in my own words, including any assumptions I made):
 - Options I considered, and why I picked this one:
-- How far I got (which level) and what stopped me:
-- How I checked it works (tests, tricky inputs I tried):
+- How far I got (which level) and what stopped me: Levels 1–3 in code (`algorithms/src/problem1`), Level 4 as a written design. Nothing stopped me.
+- How I checked it works (tests, tricky inputs I tried): 35 Vitest tests:
+  - Edge cases: no logins, one or two logins, exactly 600 seconds apart (inclusive), 601 seconds, logins at the same second, and unsorted input for Level 2.
+  - The regression case `[0, 100, 200, 650]` → `[false, false, true, true]`.
+  - Invalid settings and inputs: limit 1, `Infinity`, `NaN`, logins out of order.
+  - Each fast version is compared with a slow, obviously correct version on thousands of random inputs.
+  - I also broke the code on purpose (for example `<=` changed to `<`, a missing sort) to confirm a test fails each time.
 - Cost (Big-O) and where it would break at large scale:
+  - Level 1: O(n) time, O(1) extra memory.
+  - Level 2: O(n log n) for the sort, O(n) memory.
+  - Level 3: O(limit) per login (constant for a small limit). Memory is O(users × limit), however many logins arrive, because only the last `limit` times per user are kept and `removeInactiveUsers` drops users who stopped logging in.
+  - It breaks when one process is not enough, or when several servers each see only part of a user's logins. That is what the Level 4 design (Redis) solves.
 
 #### Level 3: when a warning is raised (threshold-crossing behaviour)
 `recordLogin` returns `true` only when a login makes the user **cross** the limit: the user was not suspicious just before this login, and is suspicious after it.
@@ -38,9 +47,19 @@ Summary: each server's in-memory `Map` only sees the logins that reach that serv
 ### Problem 2
 - How I understood it (in my own words, including any assumptions I made):
 - Options I considered, and why I picked this one:
-- How far I got (which level) and what stopped me:
-- How I checked it works (tests, tricky inputs I tried):
+- How far I got (which level) and what stopped me: Levels 1–3 in code (`algorithms/src/problem2`), Level 4 as a written design. Nothing stopped me.
+- How I checked it works (tests, tricky inputs I tried): 38 Vitest tests:
+  - Edge cases: no busy times, busy all day, overlapping, nested and touching blocks (end times are exclusive, so 9:00–10:00 and 10:00–11:00 leave no gap), and blocks partly or fully outside 09:00–18:00.
+  - Invalid input: start ≥ end, values outside 0–1440, fractions.
+  - Level 2: no participants, a slot exactly `d` long, no slot at all.
+  - Level 3: ties (the earliest wins), and a meeting that nobody can attend (`null`).
+  - Every level is cross-checked against a minute-by-minute brute force on random schedules.
+  - Measured at 500 people × 30 blocks: about 5 ms (Level 2) and 7 ms (Level 3).
 - Cost (Big-O) and where it would break at large scale:
+  - Level 1: O(n log n) for the sort.
+  - Level 2: O(N log N), where N is all busy times together.
+  - Level 3: O(N log N) plus O(F + W) for the counting (F = free blocks, W = 540 minutes in the working day), with O(N + W) memory.
+  - Minutes are a fixed small range, so the difference array stays tiny. Searching many days, or using seconds instead of minutes, would make W large. I would then sweep over the block edges instead of every minute.
 
 #### Level 4: time zones and per-person working hours (written design)
 Full design: [`algorithms/src/problem2/level4-design.md`](algorithms/src/problem2/level4-design.md).
@@ -50,9 +69,21 @@ Summary: convert everyone's working hours and busy times to one shared UTC timel
 ### Problem 4
 - How I understood it (in my own words, including any assumptions I made):
 - Options I considered, and why I picked this one:
-- How far I got (which level) and what stopped me:
+- How far I got (which level) and what stopped me: All four levels: Level 1 (clients and tasks), Level 2 (validation, keyset pagination, indexes measured at 50,000 clients), Level 3 (login with agency isolation, task dependencies) and Level 4 (overdue-task dashboard). Details for each level are below.
 - How I checked it works (tests, tricky inputs I tried):
+  - 155 server tests (Vitest + Supertest) against a real PostgreSQL test database, including:
+    - validation: empty or 201-character names, `2026-02-30`, bad JSON;
+    - pagination: same-name clients, an exactly full last page, damaged cursors;
+    - security: every endpoint tried by the other agency, forged, unsigned and expired tokens, missing CSRF header, wrong origin;
+    - dependencies: direct, multiple, indirect and circular, a blocked task jumping to done, concurrent requests;
+    - dashboard: a task due today, paused and archived clients.
+  - For the important rules I removed the check on purpose and confirmed a test fails, including the row lock.
+  - I also clicked through the frontend in a headless browser for every level, logged in as both agencies.
 - Cost (Big-O) and where it would break at large scale:
+  - A client page costs O(log n + page size) through the index, whatever the page number: 0.7 ms at 50,000 clients.
+  - Searching inside names (`ILIKE '%text%'`) is a full scan, about 20 ms at 50,000 clients. A trigram index would be the fix at around 500,000.
+  - The cycle check is O(V + E) over one client's tasks.
+  - The dashboard counts scan the agency's tasks: 82 ms at 150,000. Far beyond that I would cache the counts.
 
 #### Level 2: pagination and indexes (measured)
 Keyset pagination ordered by `(name, id)`: each page asks for clients after the last one seen, `WHERE (name, id) > (cursorName, cursorId) ORDER BY name, id LIMIT 21`. The id breaks ties between clients with the same name, so no client is skipped or repeated. Unlike `OFFSET`, the database never reads and throws away earlier rows.
