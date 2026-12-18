@@ -3,8 +3,15 @@
 ## For each problem you attempted
 
 ### Problem 1
-- How I understood it (in my own words, including any assumptions I made):
+- How I understood it (in my own words, including any assumptions I made): A burst of logins from one user in a short time may be someone guessing passwords. I need to spot 3 logins within 600 seconds, counting exactly 600 as inside. Assumptions:
+  - Times are whole or decimal seconds.
+  - In Level 3, logins for one user arrive in time order; a login older than the last one is rejected, not guessed at.
+  - A warning means "this login just made the user cross the limit", not "this user is still suspicious", so an ongoing attack does not repeat the warning on every login.
 - Options I considered, and why I picked this one:
+  - Level 1: comparing every group of 3 logins is O(n³). Because the input is sorted, checking each login against the one two places back is enough: O(n).
+  - Level 2: comparing every login with every other is O(n²). Grouping by user, then sorting and reusing Level 1, is O(n log n).
+  - Level 3: keeping each user's full history grows memory forever. Keeping only the last `limit` times gives a constant cost per login and bounded memory, so I picked that.
+  - Level 4: sticky routing loses history when a server fails, and PostgreSQL is heavy for short-lived data. I chose a shared Redis sorted set with a transaction.
 - How far I got (which level) and what stopped me: Levels 1–3 in code (`algorithms/src/problem1`), Level 4 as a written design. Nothing stopped me.
 - How I checked it works (tests, tricky inputs I tried): 35 Vitest tests:
   - Edge cases: no logins, one or two logins, exactly 600 seconds apart (inclusive), 601 seconds, logins at the same second, and unsorted input for Level 2.
@@ -45,8 +52,15 @@ Full design: [`algorithms/src/problem1/level4-design.md`](algorithms/src/problem
 Summary: each server's in-memory `Map` only sees the logins that reach that server, so a burst spread across servers is missed. I chose a shared Redis store: one sorted set per user, holding login times as scores and unique event ids as members. Each login runs `ZCOUNT`, `ZADD`, `ZREMRANGEBYSCORE` and `EXPIRE` together in one `MULTI`/`EXEC` transaction, and the user has crossed the limit when the count before the login was `limit − 1`. I rejected sticky routing by user, because history is lost when a server fails and load balancers do not route on login form data.
 
 ### Problem 2
-- How I understood it (in my own words, including any assumptions I made):
+- How I understood it (in my own words, including any assumptions I made): Busy times come unsorted and can overlap. I have to find free time inside 09:00–18:00 (540 to 1080 minutes), then the earliest slot where everyone is free, then, if there is none, the slot where most people are free. Assumptions:
+  - End times are exclusive: a meeting 9:00–10:00 leaves 10:00 free, so back-to-back meetings leave no gap.
+  - Times are whole minutes from 0 to 1440. Invalid input (start ≥ end, fractions) gives a clear error instead of being rounded.
+  - No participants is an error, and the duration must be a whole number of minutes, at least 1.
+  - If nobody can attend any slot, the answer is `null`.
 - Options I considered, and why I picked this one:
+  - Level 1: marking each of the 540 minutes as busy or free is simple but ties the code to minutes. Sorting and merging intervals is O(n log n) and works with any time unit, so I used it.
+  - Level 2: I put everyone's busy times in one list and reused Level 1, because a minute is free for everyone exactly when nobody is busy then.
+  - Level 3: checking every start minute against every person is O(people × minutes × blocks). A difference array counts, for each start minute, how many people are free for the whole meeting in one pass, which is fast enough for 500 people (about 7 ms).
 - How far I got (which level) and what stopped me: Levels 1–3 in code (`algorithms/src/problem2`), Level 4 as a written design. Nothing stopped me.
 - How I checked it works (tests, tricky inputs I tried): 38 Vitest tests:
   - Edge cases: no busy times, busy all day, overlapping, nested and touching blocks (end times are exclusive, so 9:00–10:00 and 10:00–11:00 leave no gap), and blocks partly or fully outside 09:00–18:00.
@@ -67,8 +81,17 @@ Full design: [`algorithms/src/problem2/level4-design.md`](algorithms/src/problem
 Summary: convert everyone's working hours and busy times to one shared UTC timeline for the chosen date, using the person's time zone name (not a fixed offset, because daylight saving changes it). Each person's free blocks are then their own working window minus their busy times. The Level 3 counting finds the earliest slot for everyone, or the slot for the most people. The slot is converted back to each person's local time for display. The main code change is that the working window becomes a parameter per person instead of the fixed 09:00–18:00.
 
 ### Problem 4
-- How I understood it (in my own words, including any assumptions I made):
+- How I understood it (in my own words, including any assumptions I made): An agency manages clients and their tasks, and two agencies share one database without ever seeing each other's data. Assumptions:
+  - Archived clients are kept but read-only: their tasks cannot be added or changed.
+  - Due dates are plain dates with no time.
+  - "Overdue" is judged by one configured time zone.
+  - A done task cannot be reopened while a task that depends on it has already started.
 - Options I considered, and why I picked this one:
+  - Pagination: OFFSET gets slower the deeper the page (11 ms at page 2,000 against 0.7 ms for keyset), so I used keyset pagination on (name, id).
+  - Login: a token in localStorage can be stolen by any script on the page, so the JWT goes in an HttpOnly cookie. Against CSRF I used a custom header plus an Origin check, which needs no extra package.
+  - Dependency races: SERIALIZABLE transactions need retry logic, so I lock the client's row instead. That is simpler and only makes changes to the same client wait.
+  - Cycle check: an iterative depth-first search, because recursion could overflow on a very long chain.
+  - Password hashing: bcryptjs instead of native bcrypt, so installing never needs a compiler.
 - How far I got (which level) and what stopped me: All four levels: Level 1 (clients and tasks), Level 2 (validation, keyset pagination, indexes measured at 50,000 clients), Level 3 (login with agency isolation, task dependencies) and Level 4 (overdue-task dashboard). Details for each level are below.
 - How I checked it works (tests, tricky inputs I tried):
   - 155 server tests (Vitest + Supertest) against a real PostgreSQL test database, including:
@@ -147,12 +170,24 @@ Known limitations (chosen to keep it simple):
 - **Why it is useful for an agency.** With many clients, problems hide inside individual projects. This page answers "what is late, for whom, and by how much?" without opening every client. It helps decide what to do first and which client to warn about delays. The counts also show the workload at a glance.
 
 ## How I used AI
-- Tools used:
+- Tools used: Claude Code (Claude) in the terminal, for planning, writing code and tests, and running checks. [Add any other tools you used.]
 - 2–3 important prompts I gave and what I did with the answer:
+  1. "We must make a plan before jumping forward to the coding", then "divide the plan into phases" and "after every phase check if everything is right". I reviewed and rewrote the plan, and approved each phase before it was built.
+  2. For Problem 1 Level 3, I asked for the user's suspicious state to be judged at the new login's time, with the regression test `[0, 100, 200, 650]` → `[false, false, true, true]`, and for the different warning behaviour to be documented. I kept the change after checking the steady-stream analysis.
+  3. I listed the final design decisions myself: warnings only on crossing the limit, whole minutes, keyset pagination, read-only archived clients, the reopen rule, row locking, the DATE type, and a JWT in an HttpOnly cookie with CSRF protection and no refresh tokens. The AI implemented them, and I checked each against the plan.
 - One thing the AI got wrong or that I changed, and how I noticed:
+  - The AI started writing code before showing me a plan. I stopped it and had it delete that work.
+  - Its first Level 3 version decided "was the user already suspicious?" from the stored timestamps only, so an old burst that had already expired still counted. I noticed while reviewing the logic and asked for the `[0, 100, 200, 650]` test, which proved the difference.
+  - Its validation also accepted `Infinity` as a window and `NaN` as a time. I asked for `Number.isFinite` checks.
 
 ## If I had one more week
 - What I would improve first, and why:
+  1. Login hardening: a limit on login attempts per IP address and per account, and a way to revoke tokens (a token version per user), because right now a stolen token works until it expires.
+  2. Continuous integration that runs all tests and the type check on every push, so nothing breaks unnoticed.
+  3. An activity history (who changed which task and when), which an agency needs when a client asks what happened.
 
 ## Time spent
-- Roughly how many hours, per problem:
+- Roughly how many hours, per problem: [fill in your real hours]
+  - Problem 1: [ ] hours
+  - Problem 2: [ ] hours
+  - Problem 4: [ ] hours
