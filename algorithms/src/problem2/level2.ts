@@ -12,7 +12,8 @@ import { findFreeBlocks, Interval } from "./level1";
  * times into one list and treat it as a single combined schedule. Level 1
  * then validates, clips, sorts and merges it and gives us the free blocks.
  *
- * Time: O(N log N), where N is the total number of busy times. Memory: O(N).
+ * Time: O(P + N log N), where P is the number of people (each list is visited,
+ * even an empty one) and N is the total number of busy times. Memory: O(N).
  */
 export function findEarliestSlot(schedules: Interval[][], durationMinutes: number): Interval | null {
   if (schedules.length === 0) {

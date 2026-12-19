@@ -6,3 +6,4 @@ coverage/
 plan.md
 *.pdf
 interview-prep.md
+*.tsbuildinfo

@@ -37,8 +37,9 @@ async function apiRequest<T>(path: string, options: { method?: string; body?: un
   const data = await response.json().catch(() => null);
 
   // Not logged in, or the 8-hour login expired: tell the app to show the login page.
-  // (Not for the login request itself, where 401 just means a wrong password.)
-  if (response.status === 401 && path !== "/auth/login") {
+  // Not for the login request (401 there means a wrong password), and not for the
+  // startup check /auth/me (401 there just means nobody is logged in yet).
+  if (response.status === 401 && path !== "/auth/login" && path !== "/auth/me") {
     window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
   }
 

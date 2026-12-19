@@ -29,6 +29,21 @@ Whenever a user logs in, the server would:
 5. Refresh the expiration time.
 I would use Redis sorted sets to maintain timestamps in chronological order, with unique event IDs to distinguish logins occurring in the same second.
 
+## Window edges and expiry
+
+The window is inclusive, like Level 3: a login exactly `windowSeconds` old still counts.
+
+Let `edge = now - windowSeconds`.
+
+- Counting uses `ZCOUNT key edge +inf`. A plain number is an inclusive bound in Redis, so a login exactly at `edge` is counted.
+- Old logins are removed with `ZREMRANGEBYSCORE key -inf (edge`. The `(` makes the bound exclusive, so a login exactly at `edge` is kept.
+- `EXPIRE` is set to `windowSeconds + 1` seconds, rounded up, so the key never disappears while its newest login can still count.
+- A 0-second window (only logins at the same second count) would give `EXPIRE 0`. Redis deletes a key straight away when its expiry is 0, so the `+ 1` above also keeps the key alive for that case.
+
+## Assumption: logins arrive in time order
+
+Level 3 rejects a login that is older than the user's newest one. Here I assume the same: each server stamps the login with its own clock when it arrives, and logins are processed in that order. A login that arrives a little late is still stored in the right place in the sorted set, but the check only looks at the window ending at that login, so a burst it would complete earlier may be reported late or not at all. Strict ordering would need one place that orders the events, such as a Redis Stream or a queue per user.
+
 ## Handling simultaneous requests
 
 Two servers might process logins from the same user simultaneously, resulting in incorrect detection.
@@ -59,7 +74,9 @@ Here, U represents the number of tracked users, and L represents the configured 
 
 - Simultaneous login requests.
 
-- Logins exactly 600 seconds apart.
+- Logins exactly 600 seconds apart, and a 0-second window.
+
+- A login that arrives slightly out of order.
 
 - Inactive-user cleanup.
 

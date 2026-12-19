@@ -55,6 +55,16 @@ I would use a time zone library such as Luxon to handle time conversions instead
 
 The scheduling date should be defined using the organiser's time zone to avoid confusion.
 
+## Proposed test cases
+
+- Daylight saving: a person in America/New_York on 8 March 2026, the day the clocks move forward. Their 09:00–18:00 is 13:00–22:00 UTC, not 14:00–23:00 as the day before, and the slot found must be inside their local working hours.
+
+- Crossing midnight: a person in Asia/Tokyo and a person in America/Los_Angeles. Their working days fall on different calendar dates in UTC, and the slot must be shown with the right local date for each person.
+
+- Working hours that never overlap: London 09:00–18:00 and Sydney 09:00–18:00. Nobody can meet with everyone, so the answer is the slot for the most people (one person), as in Level 3.
+
+- Everyone in the same time zone: the result must match Level 3.
+
 ## Complexity
 
 The overall approach remains similar to Level 3.

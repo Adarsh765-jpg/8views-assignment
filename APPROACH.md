@@ -72,7 +72,7 @@ Summary: each server's in-memory `Map` only sees the logins that reach that serv
   - Measured at 500 people × 30 blocks: about 5 ms (Level 2) and 7 ms (Level 3).
 - Cost (Big-O) and where it would break at large scale:
   - Level 1: O(n log n) for the sort.
-  - Level 2: O(N log N), where N is all busy times together.
+  - Level 2: O(P + N log N), where P is the number of people and N is all busy times together.
   - Level 3: O(P + N log N) plus O(F + W) for the counting (P = people, F = free blocks, W = the 1,081 minute slots from 0 to 18:00, a constant), with O(N + W) memory.
   - Minutes are a fixed small range, so the difference array stays tiny. Searching many days, or using seconds instead of minutes, would make W large. I would then sweep over the block edges instead of every minute.
 
@@ -95,7 +95,7 @@ Summary: convert everyone's working hours and busy times to one shared UTC timel
   - Password hashing: bcryptjs instead of native bcrypt, so installing never needs a compiler.
 - How far I got (which level) and what stopped me: All four levels: Level 1 (clients and tasks), Level 2 (validation, keyset pagination, indexes measured at 50,000 clients), Level 3 (login with agency isolation, task dependencies) and Level 4 (overdue-task dashboard). Details for each level are below.
 - How I checked it works (tests, tricky inputs I tried):
-  - 168 server tests (Vitest + Supertest) against a real PostgreSQL test database, including:
+  - 169 server tests (Vitest + Supertest) against a real PostgreSQL test database, including:
     - validation: empty or 201-character names, `2026-02-30`, bad JSON;
     - pagination: same-name clients, an exactly full last page, damaged cursors;
     - security: every endpoint tried by the other agency, forged, unsigned and expired tokens, missing CSRF header, wrong origin;
@@ -134,7 +134,7 @@ Decision on search: `ILIKE '%text%'` cannot use a normal index, so a rare or mis
 `ORDER BY name, id` must keep the `id` even though no test fails without it: the index happens to return same-name clients in id order, but without `id` in `ORDER BY`, PostgreSQL is free to return them in any order if it chooses a different plan.
 
 #### Level 3a: login and keeping agencies apart
-- **Login.** `POST /api/auth/login` checks the password with bcrypt (bcryptjs: the same algorithm in plain JavaScript, so installing needs no native build). A wrong email and a wrong password get the same message, and the check takes the same time for both, so neither reveals which emails have accounts.
+- **Login.** `POST /api/auth/login` checks the password with bcrypt (bcryptjs: the same algorithm in plain JavaScript, so installing needs no native build). A wrong email and a wrong password get the same message. For an unknown email the server still checks the password against a dummy hash, so both take about the same time: the difference is small, though not exactly zero, which makes guessing which emails have accounts much harder.
 - **Token.** A JWT (HS256, signed with `JWT_SECRET`) holds the user id and agency id and expires after 8 hours. It is stored in a cookie marked `HttpOnly` (page JavaScript cannot read it), `SameSite=Lax`, and `Secure` in production (HTTPS only).
 - **Agency comes only from the verified token.** `requireAuth` checks the signature and expiry, accepts only HS256, and puts `agencyId` in `res.locals`. Every query filters by it. Ids sent in the body or URL never choose the agency, and another agency's client or task gives the same 404 as one that does not exist.
 - **CSRF.** Requests that change data must send `X-Requested-With`, and when the browser sends an `Origin` header it must be our frontend (`APP_ORIGIN`). A form on another site cannot add a custom header. A script on another site cannot either, because the API allows no cross-origin requests. Together with `SameSite=Lax`, this needs no extra package.

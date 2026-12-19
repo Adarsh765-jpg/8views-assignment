@@ -42,11 +42,28 @@ export function ClientsPage() {
   const searchRef = useRef<HTMLInputElement>(null);
   usePageTitle("Clients");
 
-  // After an edit or archive, change just that row. Reloading would drop every
-  // page loaded with "Load more" and lose the user's place in a long list.
-  function replaceClient(updated: Client) {
+  // After a status change or archive, change just that row. Reloading would drop
+  // every page loaded with "Load more" and lose the user's place in a long list.
+  // A RENAME is different: the client may now belong on another page (A to Z),
+  // or no longer match the search, and "Load more" would show it a second time.
+  // So reload from the first page and let the server put it in the right place.
+  function handleUpdated(updated: Client, renamed: boolean) {
+    if (renamed) {
+      refocusAfterRename.current = true;
+      reload();
+      return;
+    }
     setClients((current) => current?.map((client) => (client.id === updated.id ? updated : client)) ?? null);
   }
+
+  // If the renamed row is no longer shown, its focused Edit button went with it:
+  // put keyboard focus on the search box instead of leaving it nowhere.
+  const refocusAfterRename = useRef(false);
+  useEffect(() => {
+    if (!refocusAfterRename.current || loading) return;
+    refocusAfterRename.current = false;
+    if (document.activeElement === document.body) searchRef.current?.focus();
+  }, [clients, loading]);
   function removeClient(id: number) {
     // Filter the list as it is NOW (not as it was when Archive was clicked): another
     // archive, "Load more" or a new search may have changed it in the meantime.
@@ -143,7 +160,7 @@ export function ClientsPage() {
                 // The server sends 10 clients per page: each new page fades in from its own first row.
                 index={index % 10}
                 client={client}
-                onUpdated={replaceClient}
+                onUpdated={handleUpdated}
                 onArchived={removeClient}
               />
             ))}
@@ -214,7 +231,7 @@ function ClientRow({
 }: {
   index: number;
   client: Client;
-  onUpdated: (client: Client) => void;
+  onUpdated: (client: Client, renamed: boolean) => void;
   onArchived: (id: number) => void;
 }) {
   const showToast = useToast();
@@ -253,7 +270,7 @@ function ClientRow({
       const updated = await updateClient(client.id, { name, status });
       setSaving(false); // in the same render as leaving edit mode, so the Edit button is enabled when it gets focus
       setEditing(false);
-      onUpdated(updated);
+      onUpdated(updated, updated.name !== client.name);
       showToast("Changes saved");
     } catch (err) {
       setError(errorMessage(err));

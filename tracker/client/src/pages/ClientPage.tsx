@@ -396,11 +396,12 @@ function TaskRow({
           {task.title}
         </span>
         <BlockedBadge blocked={task.blocked} />
-        {/* The words for people; the exact date on hover and for screen readers. */}
-        <time dateTime={task.dueDate} title={formatDueDate(task.dueDate)} className={`text-sm ${DUE_TONE_CLASS[due.tone]}`}>
+        {/* The words first ("Due in 3 days"), then the exact date in small grey text:
+            visible to everyone, also on phones, where there is no hover. */}
+        <time dateTime={task.dueDate} className={`text-sm ${DUE_TONE_CLASS[due.tone]}`}>
           {due.text}
           {!due.text.includes(formatDueDate(task.dueDate)) && (
-            <span className="sr-only"> ({formatDueDate(task.dueDate)})</span>
+            <span className="ml-1.5 text-xs text-ink-muted">· {formatDueDate(task.dueDate)}</span>
           )}
         </time>
         <StatusPicker

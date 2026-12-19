@@ -31,6 +31,9 @@ docker compose up -d --wait
 `--wait` returns once the database is ready to accept connections, so the next step cannot start too early.
 
 **3. Backend** (first terminal). This creates the tables and demo data, then starts the API on http://localhost:4000.
+
+> **Warning:** `npm run db:setup` deletes everything in the `tracker` database and starts again with the demo data. Run it again only when you want a clean start.
+
 ```bash
 cd tracker/server
 npm ci
@@ -66,7 +69,7 @@ npm run db:setup
 ```
 
 ### Tests
-The server tests use the separate `tracker_test` database and never touch the app's data. The database must be running (step 2). There are 168 server tests: validation, odd input, pagination, login, agency isolation, dependencies, races and the dashboard. For the frontend, `npm run build` type checks and makes a production build.
+The server tests use the separate `tracker_test` database and never touch the app's data. The database must be running (step 2). There are 169 server tests: validation, odd input, pagination, login, agency isolation, dependencies, races and the dashboard. For the frontend, `npm run build` type checks and makes a production build.
 ```bash
 cd tracker/server
 npm test
