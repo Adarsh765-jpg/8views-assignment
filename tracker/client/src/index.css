@@ -18,4 +18,23 @@
   --color-ink-muted: #6b6a65; /* 5.4:1 on white: readable small text (WCAG AA needs 4.5:1) */
   --color-accent: #6d4ed8; /* links, focus rings, highlights */
   --color-accent-soft: #efe9ff;
+
+  /* A short fade-and-rise for pages, toasts and the dialog. Used as motion-safe:animate-fade-in. */
+  --animate-fade-in: fade-in 180ms ease-out;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+}
+
+/* People who ask their system for less motion get none: no fades, pulses or slides. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

@@ -35,6 +35,7 @@ export interface User {
   email: string;
   agencyId: number;
   agencyName: string;
+  timeZone: string; // the server's APP_TIMEZONE, used to work out "today"
 }
 
 export interface OverdueTask {

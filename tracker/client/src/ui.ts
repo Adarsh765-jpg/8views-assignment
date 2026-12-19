@@ -7,13 +7,16 @@ export const inputClass =
   "focus:border-accent focus:ring-2 focus:ring-accent/20 focus:outline-none disabled:bg-sidebar disabled:text-ink-muted";
 
 export const primaryButtonClass =
-  `rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-black disabled:opacity-50 ${focusRing}`;
+  `rounded-lg bg-ink px-4 py-2 text-sm font-medium text-white shadow-xs transition-colors hover:bg-black disabled:opacity-50 ${focusRing}`;
 
 export const secondaryButtonClass =
   "rounded-lg border border-line-strong bg-white px-3 py-1.5 text-sm font-medium text-ink-soft shadow-xs " +
-  `hover:bg-sidebar hover:text-ink disabled:opacity-50 ${focusRing}`;
+  `transition-colors hover:bg-sidebar hover:text-ink disabled:opacity-50 ${focusRing}`;
 
 export const cardClass = "rounded-xl border border-line bg-white shadow-xs";
+
+// Every page's outer <main>: a short fade-in when the page appears.
+export const pageClass = "motion-safe:animate-fade-in";
 
 export const pageTitleClass = "font-serif text-3xl font-semibold tracking-tight text-ink";
 

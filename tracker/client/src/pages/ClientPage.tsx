@@ -14,13 +14,16 @@ import {
   updateTaskStatus,
 } from "../api";
 import { ClientAvatar } from "../components/ClientAvatar";
-import { EmptyView, ErrorView, InlineError, LoadingView } from "../components/StatusViews";
-import { formatDueDate } from "../format";
+import { Bone, EmptyView, ErrorView, InlineError, SkeletonView } from "../components/StatusViews";
+import { useToast } from "../components/Toast";
+import { describeDue, type DueTone, formatDueDate, todayIn } from "../format";
 import { TASK_STATUS_LABELS, type Client, type Task, type TaskStatus } from "../types";
-import { cardClass, focusRing, inputClass, pageTitleClass, primaryButtonClass, secondaryButtonClass } from "../ui";
+import { cardClass, focusRing, inputClass, pageClass, pageTitleClass, primaryButtonClass, secondaryButtonClass } from "../ui";
+import { usePageTitle } from "../usePageTitle";
 import { ClientStatusBadge } from "./ClientsPage";
 
-export function ClientPage() {
+/** `timeZone` is the server's APP_TIMEZONE: "today" here matches the dashboard's. */
+export function ClientPage({ timeZone }: { timeZone: string }) {
   const { id = "" } = useParams();
   const [client, setClient] = useState<Client | null>(null);
   const [tasks, setTasks] = useState<Task[] | null>(null);
@@ -32,6 +35,7 @@ export function ClientPage() {
   // a slow, older response (or one for the client we just navigated away from)
   // never overwrites newer data. Works like the counter on the clients page.
   const latestTasksRequest = useRef(0);
+  usePageTitle(client?.name ?? (notFound ? "Client not found" : null));
 
   useEffect(() => {
     let ignore = false;
@@ -71,7 +75,7 @@ export function ClientPage() {
 
   if (notFound) {
     return (
-      <main>
+      <main className={pageClass}>
         {backLink}
         <div className="mt-4">
           <EmptyView message="Client not found. It may not exist, or you may not have access to it." />
@@ -81,7 +85,7 @@ export function ClientPage() {
   }
   if (error) {
     return (
-      <main>
+      <main className={pageClass}>
         {backLink}
         <div className="mt-4">
           <ErrorView message={error} onRetry={() => setReloadCount((count) => count + 1)} />
@@ -93,13 +97,15 @@ export function ClientPage() {
     return (
       <main>
         {backLink}
-        <LoadingView label="Loading client…" />
+        <ClientPageSkeleton />
       </main>
     );
   }
 
   const isArchived = client.archivedAt !== null;
-  const openCount = tasks.filter((task) => task.status !== "done").length;
+  const doneCount = tasks.filter((task) => task.status === "done").length;
+  const openCount = tasks.length - doneCount;
+  const today = todayIn(timeZone);
 
   // After a status or dependency change, load the list again: one change can
   // block or unblock other tasks too, and the server is the source of truth.
@@ -120,11 +126,11 @@ export function ClientPage() {
   }
 
   return (
-    <main>
+    <main className={pageClass}>
       {backLink}
       <div className="mt-4 mb-6 flex items-center gap-4">
         <ClientAvatar id={client.id} name={client.name} size="lg" />
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className={pageTitleClass}>{client.name}</h1>
             <ClientStatusBadge status={client.status} />
@@ -132,6 +138,7 @@ export function ClientPage() {
           <p className="mt-0.5 text-sm text-ink-muted">
             {tasks.length} {tasks.length === 1 ? "task" : "tasks"} · {openCount} still open
           </p>
+          {tasks.length > 0 && <Progress done={doneCount} total={tasks.length} />}
         </div>
       </div>
 
@@ -149,7 +156,14 @@ export function ClientPage() {
       ) : (
         <ul className="space-y-3">
           {tasks.map((task) => (
-            <TaskRow key={task.id} task={task} allTasks={tasks} readOnly={isArchived} onChanged={reloadTasks} />
+            <TaskRow
+              key={task.id}
+              task={task}
+              allTasks={tasks}
+              today={today}
+              readOnly={isArchived}
+              onChanged={reloadTasks}
+            />
           ))}
         </ul>
       )}
@@ -157,7 +171,52 @@ export function ClientPage() {
   );
 }
 
+/** "2 of 3 done" with a thin bar. */
+function Progress({ done, total }: { done: number; total: number }) {
+  const percent = Math.round((done / total) * 100);
+  return (
+    <div className="mt-2.5 flex max-w-xs items-center gap-3">
+      <div
+        role="progressbar"
+        aria-label="Tasks done"
+        aria-valuemin={0}
+        aria-valuemax={total}
+        aria-valuenow={done}
+        aria-valuetext={`${done} of ${total} done`}
+        className="h-1.5 flex-1 overflow-hidden rounded-full bg-line"
+      >
+        <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${percent}%` }} />
+      </div>
+      <span className="text-xs font-medium whitespace-nowrap text-ink-soft">
+        {done} of {total} done
+      </span>
+    </div>
+  );
+}
+
+/** Grey shapes in the layout of the client page, shown while it loads. */
+function ClientPageSkeleton() {
+  return (
+    <SkeletonView label="Loading client…">
+      <div className="mt-4 mb-6 flex items-center gap-4">
+        <Bone className="h-12 w-12 rounded-xl" />
+        <div className="space-y-2.5">
+          <Bone className="h-7 w-56" />
+          <Bone className="h-3.5 w-32" />
+        </div>
+      </div>
+      <Bone className="h-[70px] w-full rounded-xl" />
+      <div className="mt-11 space-y-3">
+        {[1, 2, 3].map((row) => (
+          <Bone key={row} className="h-[86px] w-full rounded-xl" />
+        ))}
+      </div>
+    </SkeletonView>
+  );
+}
+
 function NewTaskForm({ clientId, onCreated }: { clientId: number; onCreated: (task: Task) => void }) {
+  const showToast = useToast();
   const [title, setTitle] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [saving, setSaving] = useState(false);
@@ -169,6 +228,7 @@ function NewTaskForm({ clientId, onCreated }: { clientId: number; onCreated: (ta
     setError(null);
     try {
       const created = await createTask(clientId, { title, dueDate });
+      showToast(`Added "${created.title}"`);
       setTitle("");
       setDueDate("");
       onCreated(created);
@@ -213,14 +273,22 @@ function stripeClass(task: Task): string {
   return "border-l-line-strong";
 }
 
+const DUE_TONE_CLASS: Record<DueTone, string> = {
+  late: "font-semibold text-orange-700",
+  soon: "font-medium text-ink",
+  normal: "text-ink-muted",
+};
+
 function TaskRow({
   task,
   allTasks,
+  today,
   readOnly,
   onChanged,
 }: {
   task: Task;
   allTasks: Task[];
+  today: string;
   readOnly: boolean;
   onChanged: () => Promise<void>;
 }) {
@@ -281,9 +349,15 @@ function TaskRow({
   }
 
   const shownStatus = pendingStatus ?? task.status;
+  const due = describeDue(task.dueDate, today, task.status === "done");
 
   return (
-    <li className={`${cardClass} border-l-4 px-4 py-3 ${stripeClass(task)}`}>
+    // Same look as cardClass, but an overdue task gets a soft orange background.
+    <li
+      className={`rounded-xl border border-l-4 border-line px-4 py-3 shadow-xs transition-colors ${stripeClass(task)} ${
+        due.tone === "late" ? "bg-orange-50/70" : "bg-white"
+      }`}
+    >
       <div className="flex flex-wrap items-center gap-3">
         <span
           className={`min-w-40 flex-1 text-sm font-semibold ${task.status === "done" ? "text-ink-muted line-through" : "text-ink"}`}
@@ -295,7 +369,13 @@ function TaskRow({
             Blocked
           </span>
         )}
-        <span className="text-sm text-ink-muted">Due {formatDueDate(task.dueDate)}</span>
+        {/* The words for people; the exact date on hover and for screen readers. */}
+        <time dateTime={task.dueDate} title={formatDueDate(task.dueDate)} className={`text-sm ${DUE_TONE_CLASS[due.tone]}`}>
+          {due.text}
+          {!due.text.includes(formatDueDate(task.dueDate)) && (
+            <span className="sr-only"> ({formatDueDate(task.dueDate)})</span>
+          )}
+        </time>
         {/* Three buttons instead of a dropdown: a dropdown saves on every arrow-key
             step in some browsers, so a keyboard user would save statuses by accident. */}
         <div

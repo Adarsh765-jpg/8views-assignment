@@ -6,15 +6,17 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { errorMessage, getDashboard } from "../api";
 import { ClientAvatar } from "../components/ClientAvatar";
-import { EmptyView, ErrorView, LoadingView } from "../components/StatusViews";
+import { Bone, EmptyView, ErrorView, SkeletonView } from "../components/StatusViews";
 import { formatDueDate } from "../format";
 import { TASK_STATUS_LABELS, type Dashboard } from "../types";
-import { cardClass, linkClass, pageTitleClass } from "../ui";
+import { cardClass, linkClass, pageClass, pageTitleClass } from "../ui";
+import { usePageTitle } from "../usePageTitle";
 
 export function DashboardPage() {
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
+  usePageTitle("Dashboard");
 
   useEffect(() => {
     let ignore = false;
@@ -35,11 +37,11 @@ export function DashboardPage() {
     return <ErrorView message={error} onRetry={() => setReloadCount((count) => count + 1)} />;
   }
   if (dashboard === null) {
-    return <LoadingView label="Loading dashboard…" />;
+    return <DashboardSkeleton />;
   }
 
   return (
-    <main>
+    <main className={pageClass}>
       <h1 className={pageTitleClass}>Dashboard</h1>
       <p className="mt-1 mb-6 text-sm text-ink-muted">
         Today is {formatDueDate(dashboard.today)} ({dashboard.timeZone}). A task is overdue when its due date is
@@ -102,5 +104,25 @@ function Stat({ label, value, highlight = false }: { label: string; value: numbe
         {value.toLocaleString("en")}
       </div>
     </div>
+  );
+}
+
+/** Grey shapes in the layout of the dashboard, shown while it loads. */
+function DashboardSkeleton() {
+  return (
+    <SkeletonView label="Loading dashboard…">
+      <Bone className="h-8 w-48" />
+      <Bone className="mt-3 mb-6 h-3.5 w-full max-w-xl" />
+      <div className="mb-10 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        {[1, 2, 3].map((tile) => (
+          <Bone key={tile} className="h-[110px] rounded-xl" />
+        ))}
+      </div>
+      <div className="space-y-4">
+        {[1, 2].map((group) => (
+          <Bone key={group} className="h-28 rounded-xl" />
+        ))}
+      </div>
+    </SkeletonView>
   );
 }

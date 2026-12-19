@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { Link, Route, Routes, useLocation, useNavigate } from "react-router";
 import { errorMessage, getCurrentUser, logout, SESSION_EXPIRED_EVENT } from "./api";
 import { ErrorView, LoadingView } from "./components/StatusViews";
+import { ToastProvider } from "./components/Toast";
 import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { LoginPage } from "./pages/LoginPage";
 import type { User } from "./types";
 import { focusRing } from "./ui";
+import { usePageTitle } from "./usePageTitle";
 
 export function App() {
   // undefined = still checking, null = not logged in
@@ -70,22 +72,24 @@ export function App() {
   }
 
   return (
-    <div className="min-h-screen md:flex">
-      <Sidebar user={user} onLogout={handleLogout} />
-      <div className="mx-auto w-full max-w-5xl px-5 py-8 md:px-10 md:py-10">
-        {logoutError && (
-          <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-            Could not log out: {logoutError} You are still logged in. Please try again.
-          </p>
-        )}
-        <Routes>
-          <Route path="/" element={<ClientsPage />} />
-          <Route path="/clients/:id" element={<ClientPage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="*" element={<NotFoundPage />} />
-        </Routes>
+    <ToastProvider>
+      <div className="min-h-screen md:flex">
+        <Sidebar user={user} onLogout={handleLogout} />
+        <div className="mx-auto w-full max-w-5xl px-5 py-8 md:px-10 md:py-10">
+          {logoutError && (
+            <p role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+              Could not log out: {logoutError} You are still logged in. Please try again.
+            </p>
+          )}
+          <Routes>
+            <Route path="/" element={<ClientsPage />} />
+            <Route path="/clients/:id" element={<ClientPage timeZone={user.timeZone} />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </div>
       </div>
-    </div>
+    </ToastProvider>
   );
 }
 
@@ -139,6 +143,7 @@ function NavItem({ to, active, children }: { to: string; active: boolean; childr
 }
 
 function NotFoundPage() {
+  usePageTitle("Not found");
   return (
     <div className="py-16 text-center">
       <p className="font-serif text-2xl font-semibold">This page does not exist.</p>

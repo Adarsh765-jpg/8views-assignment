@@ -3,12 +3,14 @@ import { errorMessage, login } from "../api";
 import { InlineError } from "../components/StatusViews";
 import type { User } from "../types";
 import { inputClass, primaryButtonClass } from "../ui";
+import { usePageTitle } from "../usePageTitle";
 
 export function LoginPage({ onLoggedIn, sessionExpired = false }: { onLoggedIn: (user: User) => void; sessionExpired?: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  usePageTitle("Log in");
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -24,7 +26,7 @@ export function LoginPage({ onLoggedIn, sessionExpired = false }: { onLoggedIn: 
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center px-4 py-12">
+    <main className="flex min-h-screen items-center justify-center px-4 py-12 motion-safe:animate-fade-in">
       <div className="w-full max-w-sm">
         <div className="mb-8 flex items-center justify-center gap-2 font-semibold text-ink">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-sm font-bold text-white">T</span>

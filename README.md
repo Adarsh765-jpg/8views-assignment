@@ -128,7 +128,7 @@ All routes except login, logout and health need the login cookie. Requests that 
 
 | Method and path | What it does |
 |---|---|
-| `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Log in, log out, current user |
+| `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Log in, log out, current user (also returns the server's `APP_TIMEZONE`, so the client page's "due today / late" matches the dashboard) |
 | `GET /api/clients?search=&limit=&cursor=` | One page of clients in name order, plus `nextCursor` |
 | `POST /api/clients`, `GET/PATCH /api/clients/:id`, `POST /api/clients/:id/archive` | Create, read, edit, archive a client |
 | `GET/POST /api/clients/:id/tasks` | A client's tasks, add a task |

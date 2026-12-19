@@ -33,7 +33,7 @@ describe("POST /api/auth/login", () => {
     const response = await login({ email: USERS.agencyA.email, password: TEST_PASSWORD });
 
     expect(response.status).toBe(200);
-    expect(response.body.user).toEqual({ id: 1, email: USERS.agencyA.email, agencyId: 1, agencyName: "Agency A" });
+    expect(response.body.user).toEqual({ id: 1, email: USERS.agencyA.email, agencyId: 1, agencyName: "Agency A", timeZone: "UTC" });
 
     const cookie = response.headers["set-cookie"][0];
     expect(cookie).toMatch(/^token=/);

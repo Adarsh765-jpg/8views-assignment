@@ -4,9 +4,12 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { archiveClient, createClient, errorMessage, listClients, updateClient } from "../api";
 import { ClientAvatar } from "../components/ClientAvatar";
-import { EmptyView, ErrorView, InlineError, LoadingView } from "../components/StatusViews";
+import { ConfirmDialog } from "../components/ConfirmDialog";
+import { Bone, EmptyView, ErrorView, InlineError, SkeletonView } from "../components/StatusViews";
+import { useToast } from "../components/Toast";
 import type { Client, ClientStatus } from "../types";
-import { cardClass, inputClass, linkClass, pageTitleClass, primaryButtonClass, secondaryButtonClass } from "../ui";
+import { cardClass, inputClass, linkClass, pageClass, pageTitleClass, primaryButtonClass, secondaryButtonClass } from "../ui";
+import { usePageTitle } from "../usePageTitle";
 
 export function ClientsPage() {
   const [searchInput, setSearchInput] = useState("");
@@ -26,6 +29,7 @@ export function ClientsPage() {
 
   const reload = () => setReloadCount((count) => count + 1);
   const searchRef = useRef<HTMLInputElement>(null);
+  usePageTitle("Clients");
 
   // After an edit or archive, change just that row. Reloading would drop every
   // page loaded with "Load more" and lose the user's place in a long list.
@@ -86,7 +90,7 @@ export function ClientsPage() {
   }
 
   return (
-    <main>
+    <main className={pageClass}>
       <h1 className={pageTitleClass}>Clients</h1>
       <p className="mt-1 mb-6 text-sm text-ink-muted">Everyone your agency works for, A to Z.</p>
 
@@ -111,7 +115,7 @@ export function ClientsPage() {
       {error ? (
         <ErrorView message={error} onRetry={reload} />
       ) : clients === null ? (
-        <LoadingView label="Loading clients…" />
+        <ClientListSkeleton />
       ) : clients.length === 0 ? (
         <EmptyView message={search ? `No clients match "${search}".` : "No clients yet. Add your first client above."} />
       ) : (
@@ -136,6 +140,7 @@ export function ClientsPage() {
 }
 
 function NewClientForm({ onCreated }: { onCreated: () => void }) {
+  const showToast = useToast();
   const [name, setName] = useState("");
   const [status, setStatus] = useState<ClientStatus>("active");
   const [saving, setSaving] = useState(false);
@@ -146,7 +151,8 @@ function NewClientForm({ onCreated }: { onCreated: () => void }) {
     setSaving(true);
     setError(null);
     try {
-      await createClient({ name, status });
+      const created = await createClient({ name, status });
+      showToast(`Added "${created.name}"`);
       setName("");
       setStatus("active");
       onCreated();
@@ -186,7 +192,9 @@ function ClientRow({
   onUpdated: (client: Client) => void;
   onArchived: (id: number) => void;
 }) {
+  const showToast = useToast();
   const [editing, setEditing] = useState(false);
+  const [confirmingArchive, setConfirmingArchive] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(false);
 
@@ -216,6 +224,7 @@ function ClientRow({
       setSaving(false); // in the same render as leaving edit mode, so the Edit button is enabled when it gets focus
       setEditing(false);
       onUpdated(updated);
+      showToast("Changes saved");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -224,11 +233,12 @@ function ClientRow({
   }
 
   async function handleArchive() {
-    if (!window.confirm(`Archive "${client.name}"? It will be hidden from this list.`)) return;
+    setConfirmingArchive(false);
     setSaving(true);
     setError(null);
     try {
       await archiveClient(client.id);
+      showToast(`Archived "${client.name}"`);
       onArchived(client.id);
     } catch (err) {
       setError(errorMessage(err));
@@ -261,7 +271,7 @@ function ClientRow({
   }
 
   return (
-    <li className="px-4 py-3 hover:bg-paper">
+    <li className="px-4 py-3 transition-[background-color] hover:bg-paper">
       {/* On narrow screens the badge and buttons wrap onto a second line instead of squeezing the name. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
@@ -275,13 +285,40 @@ function ClientRow({
           <button ref={editButtonRef} onClick={startEditing} disabled={saving} className={secondaryButtonClass}>
             Edit
           </button>
-          <button onClick={handleArchive} disabled={saving} className={secondaryButtonClass}>
+          <button onClick={() => setConfirmingArchive(true)} disabled={saving} className={secondaryButtonClass}>
             Archive
           </button>
         </div>
       </div>
       <InlineError message={error} />
+      <ConfirmDialog
+        open={confirmingArchive}
+        title={`Archive "${client.name}"?`}
+        message="It will be hidden from this list and its tasks become read-only. Its history is kept."
+        confirmLabel="Archive client"
+        onConfirm={handleArchive}
+        onCancel={() => setConfirmingArchive(false)}
+      />
     </li>
+  );
+}
+
+/** Grey rows shaped like the client list, shown while the first page loads. */
+function ClientListSkeleton() {
+  return (
+    <SkeletonView label="Loading clients…">
+      <div className={`${cardClass} divide-y divide-line`}>
+        {["w-40", "w-28", "w-48", "w-32", "w-44"].map((nameWidth) => (
+          <div key={nameWidth} className="flex items-center gap-3 px-4 py-3.5">
+            <Bone className="h-8 w-8 rounded-lg" />
+            <Bone className={`h-3.5 ${nameWidth}`} />
+            <Bone className="ml-auto h-5 w-14 rounded-full" />
+            <Bone className="h-8 w-12" />
+            <Bone className="h-8 w-16" />
+          </div>
+        ))}
+      </div>
+    </SkeletonView>
   );
 }
 
