@@ -70,8 +70,8 @@ export function LoginPage({ onLoggedIn, sessionExpired = false }: { onLoggedIn: 
 
         <div className="mt-4 rounded-xl border border-line bg-sidebar px-4 py-3 text-xs text-ink-soft">
           <p className="mb-1 font-semibold text-ink">Demo accounts (password: password123)</p>
-          <p>alice@agency-a.test (Agency A)</p>
-          <p>bob@agency-b.test (Agency B)</p>
+          <p>alice@brightline.test (Brightline Studio)</p>
+          <p>bob@harborpr.test (Harbor PR)</p>
         </div>
       </div>
     </main>

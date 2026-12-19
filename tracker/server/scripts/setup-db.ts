@@ -9,8 +9,8 @@ import { applySchema } from "./apply-schema";
 
 export const DEMO_PASSWORD = "password123";
 const DEMO_USERS = [
-  { agency: "Agency A", email: "alice@agency-a.test" },
-  { agency: "Agency B", email: "bob@agency-b.test" },
+  { agency: "Brightline Studio", email: "alice@brightline.test" }, // agency 1 (db:seed adds its 50,000 clients here)
+  { agency: "Harbor PR", email: "bob@harborpr.test" },
 ];
 
 const connectionString = process.env.DATABASE_URL;

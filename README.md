@@ -49,15 +49,15 @@ npm run dev
 
 | Email | Agency |
 |---|---|
-| `alice@agency-a.test` | Agency A (3 clients) |
-| `bob@agency-b.test` | Agency B (2 clients) |
+| `alice@brightline.test` | Brightline Studio, a web and brand studio (6 clients) |
+| `bob@harborpr.test` | Harbor PR, a PR and content agency (3 clients) |
 
-Log in as one, note the clients, then log out and log in as the other: neither agency can see the other's data.
+Log in as one, note the clients, then log out and log in as the other: neither agency can see the other's data. The demo due dates are relative to the day you run `npm run db:setup`, so there are always a few late tasks on the dashboard, some due soon and some blocked by others.
 
 > **Note:** `npm ci` in `tracker/server` may print `npm warn install-scripts ... esbuild`. This is npm asking whether one package may run its install script. Nothing needs to be approved: the server runs without it.
 
 ### Optional: 50,000 clients and the benchmark
-`db:seed` adds 50,000 clients and 150,000 tasks to Agency A (about 2 seconds). `db:benchmark` prints timings and query plans, with and without the indexes. `db:setup` goes back to the small demo data and deletes everything else.
+`db:seed` adds 50,000 clients and 150,000 tasks to Brightline Studio (about 2 seconds). `db:benchmark` prints timings and query plans, with and without the indexes. `db:setup` goes back to the small demo data and deletes everything else.
 ```bash
 cd tracker/server
 npm run db:seed

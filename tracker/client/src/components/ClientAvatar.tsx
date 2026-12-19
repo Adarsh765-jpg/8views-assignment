@@ -1,4 +1,4 @@
-// A small square with a client's initials, e.g. "Acme Pvt Ltd" -> "AP".
+// A small square with a client's initials, e.g. "Crumb & Co Bakery" -> "CC".
 // The colour is picked from the client's id, so it stays the same everywhere.
 
 const COLOURS = [
@@ -10,7 +10,8 @@ const COLOURS = [
 ];
 
 export function initials(name: string): string {
-  const words = name.trim().split(/\s+/);
+  // Only words that start with a letter or digit, so "Crumb & Co" gives "CC", not "C&".
+  const words = name.trim().split(/\s+/).filter((word) => /^[\p{L}\p{N}]/u.test(word));
   return words
     .slice(0, 2)
     .map((word) => word[0]?.toUpperCase() ?? "")

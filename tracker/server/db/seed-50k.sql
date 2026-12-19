@@ -1,5 +1,5 @@
 -- Adds 50,000 clients (about 5% archived, 20% paused) and 3 tasks per client
--- (150,000 tasks) to agency 1 (Agency A, alice@agency-a.test), for performance testing.
+-- (150,000 tasks) to agency 1 (Brightline Studio, alice@brightline.test), for performance testing.
 -- Run after `npm run db:setup` with `npm run db:seed`.
 
 SELECT setseed(0.42); -- same "random" data on every run
