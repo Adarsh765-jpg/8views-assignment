@@ -97,3 +97,72 @@ SELECT waiting.id, prerequisite.id
   JOIN clients ON clients.name = link.client_name
   JOIN tasks AS waiting ON waiting.client_id = clients.id AND waiting.title = link.task_title
   JOIN tasks AS prerequisite ON prerequisite.client_id = clients.id AND prerequisite.title = link.waits_for_title;
+
+-- More Brightline clients, so the client list has a second page ("Load more"
+-- appears after 20). Their work is on track: finished, or due in the future,
+-- so the dashboard keeps showing the same few late tasks from above.
+INSERT INTO clients (agency_id, name, status) VALUES
+  (1, 'Alder & Pine Architects', 'active'),
+  (1, 'Bluebell Florist', 'active'),
+  (1, 'Cobalt Cycles', 'active'),
+  (1, 'Driftwood Surf School', 'paused'),
+  (1, 'Fern Street Dental Lab', 'active'),
+  (1, 'Golden Hour Photography', 'active'),
+  (1, 'Harbourview Physio', 'active'),
+  (1, 'Juniper Kids Club', 'active'),
+  (1, 'Kestrel Accounting', 'active'),
+  (1, 'Larkspur Tea House', 'active'),
+  (1, 'Maple Leaf Movers', 'paused'),
+  (1, 'Mosaic Language School', 'active'),
+  (1, 'Nightingale Care Home', 'active'),
+  (1, 'Oakridge Veterinary Clinic', 'active'),
+  (1, 'Pebble & Fox Toys', 'active'),
+  (1, 'Quarry Lane Brewery', 'active'),
+  (1, 'Saffron Kitchen', 'active'),
+  (1, 'Seaside Lettings', 'paused'),
+  (1, 'Thistle Bookshop', 'active'),
+  (1, 'Upland Outdoor Gear', 'active'),
+  (1, 'Velvet Thread Tailors', 'active'),
+  (1, 'Willow Wellness Spa', 'paused'),
+  (1, 'Yellow Door Theatre', 'active'),
+  (1, 'Zest Juice Bar', 'active');
+
+INSERT INTO tasks (client_id, title, due_date, status)
+SELECT clients.id, task.title, CURRENT_DATE + task.due_in_days, task.status::text
+  FROM (VALUES
+    ('Alder & Pine Architects', 'Project gallery update', -8, 'done'),
+    ('Alder & Pine Architects', 'Award entry write-up', 11, 'todo'),
+    ('Bluebell Florist', 'Valentine''s Day landing page', 18, 'in_progress'),
+    ('Cobalt Cycles', 'Bike service booking form', -5, 'done'),
+    ('Cobalt Cycles', 'Spring sale banners', 24, 'todo'),
+    ('Driftwood Surf School', 'Summer timetable page', 40, 'todo'),
+    ('Fern Street Dental Lab', 'Brochure redesign', 6, 'in_progress'),
+    ('Golden Hour Photography', 'Portfolio site refresh', -11, 'done'),
+    ('Golden Hour Photography', 'Wedding packages page', 9, 'todo'),
+    ('Harbourview Physio', 'Exercise video thumbnails', 5, 'in_progress'),
+    ('Harbourview Physio', 'Google reviews widget', 13, 'todo'),
+    ('Juniper Kids Club', 'Holiday camp sign-up page', 7, 'todo'),
+    ('Kestrel Accounting', 'Tax deadline reminder email', 3, 'in_progress'),
+    ('Larkspur Tea House', 'Menu board design', -3, 'done'),
+    ('Larkspur Tea House', 'Loyalty card print files', 15, 'todo'),
+    ('Maple Leaf Movers', 'Quote calculator page', 35, 'todo'),
+    ('Mosaic Language School', 'Course catalogue PDF', 10, 'in_progress'),
+    ('Nightingale Care Home', 'Visiting hours page', -14, 'done'),
+    ('Nightingale Care Home', 'Staff photo session', 19, 'todo'),
+    ('Oakridge Veterinary Clinic', 'Pet health plan page', 8, 'todo'),
+    ('Pebble & Fox Toys', 'Christmas gift guide', 2, 'in_progress'),
+    ('Pebble & Fox Toys', 'January sale email', 16, 'todo'),
+    ('Quarry Lane Brewery', 'Beer label for winter ale', -6, 'done'),
+    ('Quarry Lane Brewery', 'Taproom events calendar', 12, 'todo'),
+    ('Saffron Kitchen', 'Online ordering setup', 4, 'in_progress'),
+    ('Seaside Lettings', 'Property listing template', 28, 'todo'),
+    ('Thistle Bookshop', 'Author event poster', 6, 'todo'),
+    ('Upland Outdoor Gear', 'Product filter for the shop', 14, 'in_progress'),
+    ('Upland Outdoor Gear', 'Size guide pages', 22, 'todo'),
+    ('Velvet Thread Tailors', 'Appointment booking page', -9, 'done'),
+    ('Willow Wellness Spa', 'Gift voucher design', 30, 'todo'),
+    ('Yellow Door Theatre', 'Spring season brochure', 17, 'in_progress'),
+    ('Yellow Door Theatre', 'Ticket page refresh', 26, 'todo'),
+    ('Zest Juice Bar', 'Instagram launch posts', 1, 'todo')
+  ) AS task (client_name, title, due_in_days, status)
+  JOIN clients ON clients.name = task.client_name;

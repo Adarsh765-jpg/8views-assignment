@@ -49,7 +49,7 @@ npm run dev
 
 | Email | Agency |
 |---|---|
-| `alice@brightline.test` | Brightline Studio, a web and brand studio (6 clients) |
+| `alice@brightline.test` | Brightline Studio, a web and brand studio (30 clients, so the list has a second page) |
 | `bob@harborpr.test` | Harbor PR, a PR and content agency (3 clients) |
 
 Log in as one, note the clients, then log out and log in as the other: neither agency can see the other's data. The demo due dates are relative to the day you run `npm run db:setup`, so there are always a few late tasks on the dashboard, some due soon and some blocked by others.
