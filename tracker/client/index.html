@@ -4,12 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Client & Task Tracker</title>
-    <!-- Fonts: Inter for text, Fraunces for page titles. If they cannot load, system fonts are used. -->
+    <!-- Fonts: Inter for text, Fraunces for page titles. If they cannot load, system fonts are used.
+         media="print" + onload loads the stylesheet without blocking the first paint, so a slow
+         or blocked Google Fonts never leaves the page blank; the fonts swap in when they arrive. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
   </head>
   <body class="bg-paper font-sans text-ink antialiased">

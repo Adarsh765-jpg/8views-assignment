@@ -15,7 +15,7 @@
   --color-line-strong: #dedcd6; /* input borders */
   --color-ink: #1f1f1d; /* main text and primary buttons */
   --color-ink-soft: #55544f;
-  --color-ink-muted: #8a8984;
+  --color-ink-muted: #6b6a65; /* 5.4:1 on white: readable small text (WCAG AA needs 4.5:1) */
   --color-accent: #6d4ed8; /* links, focus rings, highlights */
   --color-accent-soft: #efe9ff;
 }

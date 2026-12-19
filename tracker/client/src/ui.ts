@@ -1,6 +1,6 @@
 // Shared Tailwind class lists, so every page's inputs, buttons and cards look the same.
 
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
 export const inputClass =
   "rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-ink shadow-xs placeholder:text-ink-muted " +

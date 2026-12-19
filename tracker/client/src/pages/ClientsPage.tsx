@@ -25,6 +25,19 @@ export function ClientsPage() {
   const latestRequest = useRef(0);
 
   const reload = () => setReloadCount((count) => count + 1);
+  const searchRef = useRef<HTMLInputElement>(null);
+
+  // After an edit or archive, change just that row. Reloading would drop every
+  // page loaded with "Load more" and lose the user's place in a long list.
+  function replaceClient(updated: Client) {
+    setClients((current) => current?.map((client) => (client.id === updated.id ? updated : client)) ?? null);
+  }
+  function removeClient(id: number) {
+    const remaining = (clients ?? []).filter((client) => client.id !== id);
+    setClients(remaining);
+    if (remaining.length === 0 && nextCursor !== null) reload(); // archived every shown row: fetch the next ones
+    searchRef.current?.focus(); // the archived row (and its focused button) is gone
+  }
 
   // Wait until the user stops typing for 300 ms before searching.
   useEffect(() => {
@@ -83,6 +96,7 @@ export function ClientsPage() {
         <div className="relative w-full max-w-sm">
           <SearchIcon />
           <input
+            ref={searchRef}
             type="search"
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
@@ -104,7 +118,7 @@ export function ClientsPage() {
         <>
           <ul className={`${cardClass} divide-y divide-line overflow-hidden`}>
             {clients.map((client) => (
-              <ClientRow key={client.id} client={client} onChanged={reload} />
+              <ClientRow key={client.id} client={client} onUpdated={replaceClient} onArchived={removeClient} />
             ))}
           </ul>
           {nextCursor !== null && (
@@ -163,8 +177,24 @@ function NewClientForm({ onCreated }: { onCreated: () => void }) {
   );
 }
 
-function ClientRow({ client, onChanged }: { client: Client; onChanged: () => void }) {
+function ClientRow({
+  client,
+  onUpdated,
+  onArchived,
+}: {
+  client: Client;
+  onUpdated: (client: Client) => void;
+  onArchived: (id: number) => void;
+}) {
   const [editing, setEditing] = useState(false);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+
+  // After Save or Cancel, put keyboard focus back on this row's Edit button.
+  useEffect(() => {
+    if (wasEditing.current && !editing) editButtonRef.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
   const [name, setName] = useState(client.name);
   const [status, setStatus] = useState<ClientStatus>(client.status);
   const [saving, setSaving] = useState(false);
@@ -182,9 +212,10 @@ function ClientRow({ client, onChanged }: { client: Client; onChanged: () => voi
     setSaving(true);
     setError(null);
     try {
-      await updateClient(client.id, { name, status });
+      const updated = await updateClient(client.id, { name, status });
+      setSaving(false); // in the same render as leaving edit mode, so the Edit button is enabled when it gets focus
       setEditing(false);
-      onChanged();
+      onUpdated(updated);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -198,7 +229,7 @@ function ClientRow({ client, onChanged }: { client: Client; onChanged: () => voi
     setError(null);
     try {
       await archiveClient(client.id);
-      onChanged();
+      onArchived(client.id);
     } catch (err) {
       setError(errorMessage(err));
       setSaving(false);
@@ -213,6 +244,7 @@ function ClientRow({ client, onChanged }: { client: Client; onChanged: () => voi
             value={name}
             onChange={(event) => setName(event.target.value)}
             aria-label="Client name"
+            autoFocus
             className={`${inputClass} min-w-48 flex-1`}
           />
           <StatusSelect value={status} onChange={setStatus} label="Client status" />
@@ -240,7 +272,7 @@ function ClientRow({ client, onChanged }: { client: Client; onChanged: () => voi
         </div>
         <div className="ml-auto flex items-center gap-3">
           <ClientStatusBadge status={client.status} />
-          <button onClick={startEditing} disabled={saving} className={secondaryButtonClass}>
+          <button ref={editButtonRef} onClick={startEditing} disabled={saving} className={secondaryButtonClass}>
             Edit
           </button>
           <button onClick={handleArchive} disabled={saving} className={secondaryButtonClass}>

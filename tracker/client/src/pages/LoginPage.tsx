@@ -4,7 +4,7 @@ import { InlineError } from "../components/StatusViews";
 import type { User } from "../types";
 import { inputClass, primaryButtonClass } from "../ui";
 
-export function LoginPage({ onLoggedIn }: { onLoggedIn: (user: User) => void }) {
+export function LoginPage({ onLoggedIn, sessionExpired = false }: { onLoggedIn: (user: User) => void; sessionExpired?: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -34,6 +34,11 @@ export function LoginPage({ onLoggedIn }: { onLoggedIn: (user: User) => void }) 
         <form onSubmit={handleSubmit} className="rounded-2xl border border-line bg-white p-8 shadow-sm">
           <h1 className="font-serif text-2xl font-semibold tracking-tight">Log in</h1>
           <p className="mt-1 mb-6 text-sm text-ink-muted">Welcome back. Sign in to your agency.</p>
+          {sessionExpired && (
+            <p role="status" className="mb-5 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-600/20 ring-inset">
+              Your session has ended. Please log in again.
+            </p>
+          )}
 
           <label className="mb-4 block">
             <span className="mb-1.5 block text-sm font-medium text-ink-soft">Email</span>
