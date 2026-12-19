@@ -1,6 +1,6 @@
 // The overdue-task dashboard: a few counts and the overdue tasks grouped by client.
 
-import { pool } from "../db";
+import { withTransaction } from "../db";
 import type { TaskStatus } from "./tasks";
 
 /** At most this many overdue tasks are listed (the counts are always exact). */
@@ -50,57 +50,63 @@ export function todayIn(timeZone: string, now: Date = new Date()): string {
  * A task due today is not overdue yet.
  */
 export async function getDashboard(agencyId: number, today: string, timeZone: string): Promise<Dashboard> {
-  // count(*) returns a bigint, which pg gives back as text; ::int makes it a number.
-  const counts = await pool.query<{ activeClients: number; outstandingTasks: number; overdueTasks: number }>(
-    `SELECT
-       (SELECT count(*)::int FROM clients
-         WHERE agency_id = $1 AND archived_at IS NULL AND status = 'active') AS "activeClients",
-       (SELECT count(*)::int FROM tasks JOIN clients ON clients.id = tasks.client_id
-         WHERE clients.agency_id = $1 AND clients.archived_at IS NULL
-           AND tasks.status <> 'done') AS "outstandingTasks",
-       (SELECT count(*)::int FROM tasks JOIN clients ON clients.id = tasks.client_id
-         WHERE clients.agency_id = $1 AND clients.archived_at IS NULL
-           AND tasks.status <> 'done' AND tasks.due_date < $2) AS "overdueTasks"`,
-    [agencyId, today],
-  );
+  // Both queries run in one read-only snapshot, so the counts and the list
+  // always describe the same moment, even if a task changes in between.
+  return withTransaction(async (db) => {
+    await db.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
 
-  // The most overdue tasks first (oldest due date).
-  const rows = await pool.query<OverdueTask & { clientId: number; clientName: string }>(
-    `SELECT tasks.id, tasks.title, tasks.due_date AS "dueDate", tasks.status,
-            ($2::date - tasks.due_date) AS "daysOverdue",
-            clients.id AS "clientId", clients.name AS "clientName"
-       FROM tasks
-       JOIN clients ON clients.id = tasks.client_id
-      WHERE clients.agency_id = $1 AND clients.archived_at IS NULL
-        AND tasks.status <> 'done' AND tasks.due_date < $2
-      ORDER BY tasks.due_date, tasks.id
-      LIMIT $3`,
-    [agencyId, today, OVERDUE_LIST_LIMIT],
-  );
+    // count(*) returns a bigint, which pg gives back as text; ::int makes it a number.
+    const counts = await db.query<{ activeClients: number; outstandingTasks: number; overdueTasks: number }>(
+      `SELECT
+         (SELECT count(*)::int FROM clients
+           WHERE agency_id = $1 AND archived_at IS NULL AND status = 'active') AS "activeClients",
+         (SELECT count(*)::int FROM tasks JOIN clients ON clients.id = tasks.client_id
+           WHERE clients.agency_id = $1 AND clients.archived_at IS NULL
+             AND tasks.status <> 'done') AS "outstandingTasks",
+         (SELECT count(*)::int FROM tasks JOIN clients ON clients.id = tasks.client_id
+           WHERE clients.agency_id = $1 AND clients.archived_at IS NULL
+             AND tasks.status <> 'done' AND tasks.due_date < $2) AS "overdueTasks"`,
+      [agencyId, today],
+    );
 
-  // Group by client. A Map keeps insertion order, so the client with the
-  // oldest overdue task comes first, and each client's tasks stay oldest first.
-  const byClient = new Map<number, OverdueClient>();
-  for (const row of rows.rows) {
-    let group = byClient.get(row.clientId);
-    if (!group) {
-      group = { clientId: row.clientId, clientName: row.clientName, tasks: [] };
-      byClient.set(row.clientId, group);
+    // The most overdue tasks first (oldest due date).
+    const rows = await db.query<OverdueTask & { clientId: number; clientName: string }>(
+      `SELECT tasks.id, tasks.title, tasks.due_date AS "dueDate", tasks.status,
+              ($2::date - tasks.due_date) AS "daysOverdue",
+              clients.id AS "clientId", clients.name AS "clientName"
+         FROM tasks
+         JOIN clients ON clients.id = tasks.client_id
+        WHERE clients.agency_id = $1 AND clients.archived_at IS NULL
+          AND tasks.status <> 'done' AND tasks.due_date < $2
+        ORDER BY tasks.due_date, tasks.id
+        LIMIT $3`,
+      [agencyId, today, OVERDUE_LIST_LIMIT],
+    );
+
+    // Group by client. A Map keeps insertion order, so the client with the
+    // oldest overdue task comes first, and each client's tasks stay oldest first.
+    const byClient = new Map<number, OverdueClient>();
+    for (const row of rows.rows) {
+      let group = byClient.get(row.clientId);
+      if (!group) {
+        group = { clientId: row.clientId, clientName: row.clientName, tasks: [] };
+        byClient.set(row.clientId, group);
+      }
+      group.tasks.push({
+        id: row.id,
+        title: row.title,
+        dueDate: row.dueDate,
+        status: row.status,
+        daysOverdue: row.daysOverdue,
+      });
     }
-    group.tasks.push({
-      id: row.id,
-      title: row.title,
-      dueDate: row.dueDate,
-      status: row.status,
-      daysOverdue: row.daysOverdue,
-    });
-  }
 
-  return {
-    today,
-    timeZone,
-    ...counts.rows[0],
-    overdueByClient: [...byClient.values()],
-    listedOverdueTasks: rows.rows.length,
-  };
+    return {
+      today,
+      timeZone,
+      ...counts.rows[0],
+      overdueByClient: [...byClient.values()],
+      listedOverdueTasks: rows.rows.length,
+    };
+  });
 }

@@ -125,37 +125,39 @@ export async function updateClient(
   clientId: number,
   changes: { name?: string; status?: ClientStatus },
 ): Promise<Client> {
-  const client = await getClient(agencyId, clientId);
-  assertNotArchived(client);
-
+  // "AND archived_at IS NULL" makes the check and the change one step. If an
+  // archive commits at the same moment, PostgreSQL re-checks this condition on
+  // the newest row, so the edit cannot slip in after the archive.
   // COALESCE keeps the current value for any field that was not sent.
   const result = await pool.query<Client>(
     `UPDATE clients
         SET name = COALESCE($3, name),
             status = COALESCE($4, status),
             updated_at = now()
-      WHERE id = $1 AND agency_id = $2
+      WHERE id = $1 AND agency_id = $2 AND archived_at IS NULL
       RETURNING ${CLIENT_COLUMNS}`,
     [clientId, agencyId, changes.name ?? null, changes.status ?? null],
   );
+  if (result.rows.length === 0) {
+    // Nothing updated: either no such client (404) or it is archived (409).
+    assertNotArchived(await getClient(agencyId, clientId));
+  }
   return result.rows[0];
 }
 
 /** Hides the client from listings. Archiving an already archived client changes nothing. */
 export async function archiveClient(agencyId: number, clientId: number): Promise<Client> {
-  const client = await getClient(agencyId, clientId);
-  if (client.archivedAt !== null) {
-    return client;
-  }
-
+  // Only archives a client that is not archived yet, so two archives sent at
+  // the same moment keep the first archive time.
   const result = await pool.query<Client>(
     `UPDATE clients
         SET archived_at = now(), updated_at = now()
-      WHERE id = $1 AND agency_id = $2
+      WHERE id = $1 AND agency_id = $2 AND archived_at IS NULL
       RETURNING ${CLIENT_COLUMNS}`,
     [clientId, agencyId],
   );
-  return result.rows[0];
+  // Nothing updated: already archived (return it unchanged) or no such client (404).
+  return result.rows[0] ?? getClient(agencyId, clientId);
 }
 
 /**

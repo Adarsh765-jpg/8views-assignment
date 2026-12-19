@@ -56,7 +56,10 @@ const createTaskSchema = z.object({
     .trim()
     .min(1, "Title cannot be empty")
     .max(200, "Title must be at most 200 characters"),
-  dueDate: z.iso.date({ error: "Due date must be a real date in YYYY-MM-DD format" }),
+  dueDate: z.iso
+    .date({ error: "Due date must be a real date in YYYY-MM-DD format", abort: true })
+    // The format allows years like 0000, which PostgreSQL cannot store.
+    .refine((date) => date >= "1900-01-01", "Due date must be in 1900 or later"),
 });
 
 export const clientsRouter = Router();

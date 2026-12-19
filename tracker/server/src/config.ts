@@ -21,10 +21,23 @@ try {
   throw new Error(`APP_TIMEZONE "${timeZone}" is not a valid time zone name, e.g. "UTC" or "Asia/Kolkata".`);
 }
 
+const appOrigin = process.env.APP_ORIGIN ?? "http://localhost:5173";
+// The CSRF check compares this with the browser's Origin header exactly, so it
+// must be just scheme + host (+ port): "https://app.example.com", not ".../" or a path.
+let parsedOrigin: string | undefined;
+try {
+  parsedOrigin = new URL(appOrigin).origin;
+} catch {
+  // handled below
+}
+if (parsedOrigin !== appOrigin) {
+  throw new Error(`APP_ORIGIN "${appOrigin}" must look like "https://app.example.com" (no path or trailing slash).`);
+}
+
 export const config = {
   jwtSecret,
   // The address the frontend is served from. Requests that change data must come from here.
-  appOrigin: process.env.APP_ORIGIN ?? "http://localhost:5173",
+  appOrigin,
   // In production the cookie is only sent over HTTPS. Local development uses plain HTTP.
   isProduction: process.env.NODE_ENV === "production",
   // The time zone that decides what "today" is for overdue tasks.

@@ -2,8 +2,10 @@
 -- Running this file DROPS and recreates every table: all data is deleted.
 -- Use `npm run db:setup` (development) - tests apply it to tracker_test automatically.
 --
--- The CHECK constraints and foreign keys guard the data even if the
--- application code has a bug. Performance indexes are added in a later phase.
+-- The CHECK constraints and foreign keys guard basic data shape even if the
+-- application code has a bug. The task dependency rules (same client, no
+-- cycles, no unfinished prerequisite of a started task) are enforced in
+-- src/services/tasks.ts, inside a transaction that locks the client row.
 
 DROP TABLE IF EXISTS task_dependencies, tasks, clients, users, agencies CASCADE;
 
@@ -59,3 +61,8 @@ CREATE TABLE task_dependencies (
   PRIMARY KEY (task_id, depends_on_task_id), -- no duplicate pairs
   CHECK (task_id <> depends_on_task_id)      -- a task cannot depend on itself
 );
+
+-- The primary key starts with task_id, so it cannot find "which tasks wait for
+-- task X?" quickly. That question is asked before reopening a done task, and by
+-- ON DELETE CASCADE. This index answers it without scanning the whole table.
+CREATE INDEX task_dependencies_prerequisite_idx ON task_dependencies (depends_on_task_id);

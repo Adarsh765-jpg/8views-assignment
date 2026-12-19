@@ -7,6 +7,12 @@ import { HttpError } from "./errors";
  *   "name: Name cannot be empty; dueDate: Due date must be a real date in YYYY-MM-DD format"
  */
 export function parseInput<T>(schema: z.ZodType<T>, data: unknown): T {
+  // PostgreSQL text cannot store the NUL character (\u0000); sending one would
+  // make the query fail with a 500. Reject it here with a clear 400 instead.
+  if (containsNulCharacter(data)) {
+    throw new HttpError(400, "Text cannot contain the NUL character (\\u0000)");
+  }
+
   const result = schema.safeParse(data);
   if (result.success) {
     return result.data;
@@ -20,7 +26,15 @@ export function parseInput<T>(schema: z.ZodType<T>, data: unknown): T {
 
 // PostgreSQL's `integer` type stops at 2,147,483,647. A bigger id could never
 // exist, and passing one to the database would cause an error, so reject it here.
-const MAX_ID = 2_147_483_647;
+export const MAX_ID = 2_147_483_647;
+
+/** True if any string inside the value (also nested in objects and arrays) contains \u0000. */
+function containsNulCharacter(value: unknown): boolean {
+  if (typeof value === "string") return value.includes("\u0000");
+  if (Array.isArray(value)) return value.some(containsNulCharacter);
+  if (value !== null && typeof value === "object") return Object.values(value).some(containsNulCharacter);
+  return false;
+}
 
 /** A route parameter like `/clients/:id`, given as text, that must be a positive whole number. */
 export const idParamSchema = z.object({

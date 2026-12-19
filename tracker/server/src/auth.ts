@@ -109,7 +109,11 @@ function readCookie(req: Request, name: string): string | undefined {
   for (const part of header.split(";")) {
     const [key, ...valueParts] = part.trim().split("=");
     if (key === name) {
-      return decodeURIComponent(valueParts.join("="));
+      try {
+        return decodeURIComponent(valueParts.join("="));
+      } catch {
+        return undefined; // broken %-encoding: treat it as no cookie (401), not a crash
+      }
     }
   }
   return undefined;

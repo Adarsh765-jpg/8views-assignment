@@ -4,10 +4,16 @@
 
 import { z } from "zod";
 import type { ClientCursor } from "./services/clients";
+import { MAX_ID } from "./validation";
 
+// A cursor can be edited by hand, so check it as strictly as any other input:
+// a name the database could store and an id that fits in an integer column.
 const cursorSchema = z.object({
-  name: z.string(),
-  id: z.number().int().positive(),
+  name: z
+    .string()
+    .max(200)
+    .refine((name) => !name.includes("\u0000")),
+  id: z.number().int().positive().max(MAX_ID),
 });
 
 export function encodeCursor(cursor: ClientCursor): string {

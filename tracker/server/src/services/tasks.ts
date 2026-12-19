@@ -5,7 +5,7 @@
 import type { PoolClient } from "pg";
 import { pool, withTransaction } from "../db";
 import { HttpError } from "../errors";
-import { assertNotArchived, getClient } from "./clients";
+import { getClient } from "./clients";
 import { type DependencyEdge, wouldCreateCycle } from "./dependencyGraph";
 
 export type TaskStatus = "todo" | "in_progress" | "done";
@@ -57,18 +57,32 @@ export async function createTask(
   clientId: number,
   input: { title: string; dueDate: string },
 ): Promise<Task> {
-  const client = await getClient(agencyId, clientId);
-  assertNotArchived(client);
+  // Lock the client row first, so an archive sent at the same moment cannot
+  // commit between our "not archived" check and the insert.
+  return withTransaction(async (db) => {
+    await lockClient(db, agencyId, clientId);
+    const result = await db.query<Task>(
+      `INSERT INTO tasks (client_id, title, due_date)
+       VALUES ($1, $2, $3)
+       RETURNING ${TASK_COLUMNS}`,
+      [clientId, input.title, input.dueDate],
+    );
+    return result.rows[0];
+  });
+}
 
-  // A new task has no dependencies yet, so it cannot break any dependency rule
-  // and does not need the client lock.
-  const result = await pool.query<Task>(
-    `INSERT INTO tasks (client_id, title, due_date)
-     VALUES ($1, $2, $3)
-     RETURNING ${TASK_COLUMNS}`,
-    [clientId, input.title, input.dueDate],
+/** Locks this agency's client row until the transaction ends. 404 if missing, 409 if archived. */
+async function lockClient(db: PoolClient, agencyId: number, clientId: number): Promise<void> {
+  const result = await db.query<{ archivedAt: Date | null }>(
+    `SELECT archived_at AS "archivedAt" FROM clients WHERE id = $1 AND agency_id = $2 FOR UPDATE`,
+    [clientId, agencyId],
   );
-  return result.rows[0];
+  if (result.rows.length === 0) {
+    throw new HttpError(404, "Client not found");
+  }
+  if (result.rows[0].archivedAt !== null) {
+    throw new HttpError(409, "Client is archived and cannot be changed");
+  }
 }
 
 interface LockedTask {
@@ -89,23 +103,29 @@ interface LockedTask {
  * Different clients have different rows, so they never wait for each other.
  */
 async function findTaskAndLockClient(db: PoolClient, agencyId: number, taskId: number): Promise<LockedTask> {
-  const result = await db.query<LockedTask & { clientArchivedAt: Date | null }>(
-    `SELECT tasks.id, tasks.client_id AS "clientId", tasks.title, tasks.status,
-            clients.archived_at AS "clientArchivedAt"
+  // Step 1: find the task's client and lock it.
+  const owner = await db.query<{ clientId: number }>(
+    `SELECT tasks.client_id AS "clientId"
        FROM tasks
        JOIN clients ON clients.id = tasks.client_id
       WHERE tasks.id = $1 AND clients.agency_id = $2
         FOR UPDATE OF clients`,
     [taskId, agencyId],
   );
-  if (result.rows.length === 0) {
+  if (owner.rows.length === 0) {
     throw new HttpError(404, "Task not found");
   }
-  const task = result.rows[0];
-  if (task.clientArchivedAt !== null) {
-    throw new HttpError(409, "Client is archived and cannot be changed");
-  }
-  return { id: task.id, clientId: task.clientId, title: task.title, status: task.status };
+  await lockClient(db, agencyId, owner.rows[0].clientId); // already locked; re-reads archived_at fresh
+
+  // Step 2: read the task only now, in a new statement. If step 1 had to wait
+  // for another request's lock, its own reading of the task is from before that
+  // request committed (PostgreSQL only refreshes the locked row, not the joined
+  // one). A new statement sees the latest committed status.
+  const task = await db.query<LockedTask>(
+    `SELECT id, client_id AS "clientId", title, status FROM tasks WHERE id = $1`,
+    [taskId],
+  );
+  return task.rows[0];
 }
 
 async function getTask(db: PoolClient, taskId: number): Promise<Task> {

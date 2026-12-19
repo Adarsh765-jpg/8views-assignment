@@ -32,6 +32,16 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
 
+  // Other client errors raised by Express or its body parser, e.g. a body over
+  // 100 KB (413), an unsupported encoding (415) or a URL with broken
+  // %-encoding (400). Keep their status instead of turning them into a 500.
+  const status = typeof err?.status === "number" ? err.status : 500;
+  if (status >= 400 && status < 500) {
+    const message = status === 413 ? "Request body is too large" : "The request could not be read";
+    res.status(status).json({ error: { message } });
+    return;
+  }
+
   console.error(err);
   res.status(500).json({ error: { message: "Something went wrong" } });
 };
