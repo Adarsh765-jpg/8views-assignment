@@ -37,10 +37,10 @@ async function fetchAllPages(query: Record<string, string | number>) {
 }
 
 describe("client list pagination", () => {
-  it("returns 20 clients per page by default", async () => {
+  it("returns 10 clients per page by default", async () => {
     await insertClients(Array.from({ length: 25 }, (_, i) => `Client ${String(i).padStart(2, "0")}`));
     const response = await api.get("/api/clients");
-    expect(response.body.items).toHaveLength(20);
+    expect(response.body.items).toHaveLength(10);
     expect(response.body.nextCursor).toEqual(expect.any(String));
   });
 

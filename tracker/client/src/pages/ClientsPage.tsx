@@ -134,8 +134,8 @@ export function ClientsPage() {
             {clients.map((client, index) => (
               <ClientRow
                 key={client.id}
-                // The server sends 20 clients per page: each new page fades in from its own first row.
-                index={index % 20}
+                // The server sends 10 clients per page: each new page fades in from its own first row.
+                index={index % 10}
                 client={client}
                 onUpdated={replaceClient}
                 onArchived={removeClient}

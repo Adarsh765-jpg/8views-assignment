@@ -26,7 +26,7 @@ const updateClientSchema = z
   .object({ name: clientName.optional(), status: clientStatus.optional() })
   .refine((body) => body.name !== undefined || body.status !== undefined, "Send a name and/or a status to change");
 
-const DEFAULT_PAGE_SIZE = 20;
+const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 100;
 
 const listClientsQuerySchema = z.object({
