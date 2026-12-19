@@ -57,7 +57,7 @@ Log in as one, note the clients, then log out and log in as the other: neither a
 > **Note:** `npm ci` in `tracker/server` may print `npm warn install-scripts ... esbuild`. This is npm asking whether one package may run its install script. Nothing needs to be approved: the server runs without it.
 
 ### Optional: 50,000 clients and the benchmark
-`db:seed` adds 50,000 clients and 150,000 tasks to Brightline Studio (about 2 seconds). `db:benchmark` prints timings and query plans, with and without the indexes. `db:setup` goes back to the small demo data and deletes everything else.
+`db:seed` adds 50,000 clients and 150,000 tasks to Brightline Studio (about 2 seconds). `db:benchmark` prints timings and query plans, with and without the indexes. Stop the API server first: while the indexes are dropped the tables are locked, so the app would wait. `db:setup` goes back to the small demo data and deletes everything else.
 ```bash
 cd tracker/server
 npm run db:seed

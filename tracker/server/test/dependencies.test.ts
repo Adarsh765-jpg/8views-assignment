@@ -70,6 +70,15 @@ describe("adding dependencies", () => {
     expect(response.body.error.message).toBe("A task cannot depend on itself");
   });
 
+  it("gives 404, not 400, when another agency's task is made to depend on itself", async () => {
+    const otherAgencyClient = (await pool.query("INSERT INTO clients (agency_id, name) VALUES (2, 'B') RETURNING id"))
+      .rows[0].id;
+    const otherAgencyTask = await insertTask(otherAgencyClient, "B task");
+    const response = await addDependency(otherAgencyTask, otherAgencyTask);
+    expect(response.status).toBe(404);
+    expect(response.body.error.message).toBe("Task not found");
+  });
+
   it("rejects the same dependency twice", async () => {
     const design = await task("Design");
     const build = await task("Build");

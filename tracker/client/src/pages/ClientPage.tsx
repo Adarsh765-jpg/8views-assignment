@@ -2,6 +2,7 @@
 // and managing which tasks wait for which (dependencies).
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useParams } from "react-router";
 import {
   addDependency,
@@ -46,6 +47,7 @@ export function ClientPage({ timeZone }: { timeZone: string }) {
   // a slow, older response (or one for the client we just navigated away from)
   // never overwrites newer data. Works like the counter on the clients page.
   const latestTasksRequest = useRef(0);
+  const today = useToday(timeZone);
   usePageTitle(client?.name ?? (notFound ? "Client not found" : null));
 
   useEffect(() => {
@@ -116,7 +118,6 @@ export function ClientPage({ timeZone }: { timeZone: string }) {
   const isArchived = client.archivedAt !== null;
   const doneCount = tasks.filter((task) => task.status === "done").length;
   const openCount = tasks.length - doneCount;
-  const today = todayIn(timeZone);
 
   // After a status or dependency change, load the list again: one change can
   // block or unblock other tasks too, and the server is the source of truth.
@@ -320,9 +321,18 @@ function TaskRow({
 
   // When fresh data arrives (any successful change reloads the list), an old
   // error such as "blocked until X is done" may no longer be true, so hide it.
+  // (Only when THIS task changes: another row's reload must not hide this row's error.)
+  const dependsOnKey = task.dependsOn.join(",");
   useEffect(() => {
     setError(null);
-  }, [task]);
+  }, [task.status, task.blocked, dependsOnKey]);
+
+  // Keep showing the chosen status until the list shows it too. The reload this
+  // row started may be overtaken by a newer one (another row's change), so the
+  // old status could otherwise flash back for a moment.
+  useEffect(() => {
+    if (pendingStatus === task.status) setPendingStatus(null);
+  }, [pendingStatus, task.status]);
 
   const prerequisites = allTasks.filter((other) => task.dependsOn.includes(other.id));
   // Tasks this one could start waiting for: not itself and not already a prerequisite.
@@ -347,19 +357,19 @@ function TaskRow({
     } catch {
       setError("Saved, but the list could not be refreshed. Reload the page to see the latest.");
     }
-    setSaving(false);
+    flushSync(() => setSaving(false)); // apply now, so the caller can move focus to an enabled control
     return true;
   }
 
   async function changeStatus(status: TaskStatus) {
     setPendingStatus(status);
-    await change(() => updateTaskStatus(task.id, status));
-    setPendingStatus(null);
+    if (!(await change(() => updateTaskStatus(task.id, status)))) setPendingStatus(null); // refused: show the real status
   }
 
   async function addPrerequisite() {
     if (await change(() => addDependency(task.id, Number(prerequisiteToAdd)))) {
       setPrerequisiteToAdd("");
+      pickerRef.current?.focus(); // the Add button is gone; keep keyboard focus in this row
     }
   }
 
@@ -415,8 +425,10 @@ function TaskRow({
               onRemove={() => removePrerequisite(prerequisite.id)}
             />
           ))}
+          {/* max-w-full / min-w-0 / max-w-56: a long task title in the options must not make the
+              dropdown wider than the card (it would push the page sideways on phones). */}
           {!readOnly && candidates.length > 0 && (
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
               {/* Choosing only selects; the Add button saves (no accidental saves while arrowing). */}
               <select
                 ref={pickerRef}
@@ -424,7 +436,7 @@ function TaskRow({
                 onChange={(event) => setPrerequisiteToAdd(event.target.value)}
                 disabled={saving}
                 aria-label={`Add a task that ${task.title} waits for`}
-                className={`rounded-full border border-dashed border-line-strong bg-white px-2.5 py-0.5 text-xs text-ink-soft hover:border-accent hover:text-accent ${focusRing}`}
+                className={`max-w-56 min-w-0 truncate rounded-full border border-dashed border-line-strong bg-white px-2.5 py-0.5 text-xs text-ink-soft hover:border-accent hover:text-accent sm:max-w-xs ${focusRing}`}
               >
                 <option value="">+ Add a task it waits for…</option>
                 {candidates.map((other) => (
@@ -568,4 +580,15 @@ function PrerequisiteChip({
       )}
     </span>
   );
+}
+
+/** Today's date in the agency's time zone. Checks every minute, so a page left open past midnight moves on. */
+function useToday(timeZone: string): string {
+  const [today, setToday] = useState(() => todayIn(timeZone));
+  useEffect(() => {
+    setToday(todayIn(timeZone));
+    const timer = setInterval(() => setToday(todayIn(timeZone)), 60_000);
+    return () => clearInterval(timer);
+  }, [timeZone]);
+  return today;
 }

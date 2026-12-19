@@ -2,7 +2,7 @@
 // It is built on the browser's own <dialog> element: showModal() already keeps
 // keyboard focus inside the box, dims the page behind it, and closes on Esc.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "../ui";
 
 export function ConfirmDialog({
@@ -21,6 +21,7 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId(); // unique per dialog: every client row has its own
 
   // Keep the real <dialog> in step with the `open` prop.
   useEffect(() => {
@@ -34,10 +35,10 @@ export function ConfirmDialog({
     <dialog
       ref={dialogRef}
       onClose={onCancel} // Esc, or closed by the effect above (then onCancel just confirms "closed")
-      aria-labelledby="confirm-dialog-title"
+      aria-labelledby={titleId}
       className="m-auto w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-line bg-white p-6 text-ink shadow-xl backdrop:bg-ink/30 open:motion-safe:animate-fade-in"
     >
-      <h2 id="confirm-dialog-title" className="font-serif text-xl font-semibold tracking-tight">
+      <h2 id={titleId} className="font-serif text-xl font-semibold tracking-tight">
         {title}
       </h2>
       <p className="mt-2 text-sm text-ink-soft">{message}</p>

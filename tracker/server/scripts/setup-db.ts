@@ -33,6 +33,9 @@ for (const user of DEMO_USERS) {
   ]);
 }
 
+// The demo due dates are CURRENT_DATE + n days. CURRENT_DATE follows the session's time zone,
+// so use the app's APP_TIMEZONE: otherwise "due today" can be a day off from what the app shows.
+await client.query("SELECT set_config('TimeZone', $1, false)", [process.env.APP_TIMEZONE ?? "UTC"]);
 await client.query(await readFile(new URL("../db/demo-data.sql", import.meta.url), "utf8"));
 await client.end();
 

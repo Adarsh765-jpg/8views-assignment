@@ -99,7 +99,7 @@ SELECT waiting.id, prerequisite.id
   JOIN tasks AS prerequisite ON prerequisite.client_id = clients.id AND prerequisite.title = link.waits_for_title;
 
 -- More Brightline clients, so the client list has a second page ("Load more"
--- appears after 20). Their work is on track: finished, or due in the future,
+-- appears after 10). Their work is on track: finished, or due in the future,
 -- so the dashboard keeps showing the same few late tasks from above.
 INSERT INTO clients (agency_id, name, status) VALUES
   (1, 'Alder & Pine Architects', 'active'),

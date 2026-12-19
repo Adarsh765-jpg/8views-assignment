@@ -1,6 +1,7 @@
 // Client list: search, create, edit in place, archive.
 
 import { type FormEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import { archiveClient, createClient, errorMessage, listClients, updateClient } from "../api";
 import { ClientAvatar } from "../components/ClientAvatar";
@@ -47,11 +48,16 @@ export function ClientsPage() {
     setClients((current) => current?.map((client) => (client.id === updated.id ? updated : client)) ?? null);
   }
   function removeClient(id: number) {
-    const remaining = (clients ?? []).filter((client) => client.id !== id);
-    setClients(remaining);
-    if (remaining.length === 0 && nextCursor !== null) reload(); // archived every shown row: fetch the next ones
+    // Filter the list as it is NOW (not as it was when Archive was clicked): another
+    // archive, "Load more" or a new search may have changed it in the meantime.
+    setClients((current) => current?.filter((client) => client.id !== id) ?? null);
     searchRef.current?.focus(); // the archived row (and its focused button) is gone
   }
+
+  // Archived every shown row, but more pages exist: fetch the next ones.
+  useEffect(() => {
+    if (clients?.length === 0 && nextCursor !== null) reload();
+  }, [clients, nextCursor]);
 
   // Wait until the user stops typing for 300 ms before searching.
   useEffect(() => {
@@ -215,7 +221,11 @@ function ClientRow({
   const [editing, setEditing] = useState(false);
   const [confirmingArchive, setConfirmingArchive] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const archiveButtonRef = useRef<HTMLButtonElement>(null);
   const rowRef = useRef<HTMLLIElement>(null);
+  // The fade-in plays once, when the row first appears. Without this, leaving
+  // edit mode would add the class again and replay it (the row blinks out).
+  const [hasEntered, setHasEntered] = useState(false);
   const wasEditing = useRef(false);
 
   // After Save or Cancel, put keyboard focus back on this row's Edit button.
@@ -262,8 +272,12 @@ function ClientRow({
       await collapse(rowRef.current).catch(() => {}); // fold the row away, then remove it
       onArchived(client.id);
     } catch (err) {
-      setError(errorMessage(err));
-      setSaving(false);
+      // Enable the button right now (flushSync), so focus can go back to it.
+      flushSync(() => {
+        setError(errorMessage(err));
+        setSaving(false);
+      });
+      archiveButtonRef.current?.focus();
     }
   }
 
@@ -292,7 +306,12 @@ function ClientRow({
   }
 
   return (
-    <li ref={rowRef} style={staggerStyle(index)} className="stagger-in px-4 py-3 transition-[background-color] hover:bg-paper">
+    <li
+      ref={rowRef}
+      style={staggerStyle(index)}
+      onAnimationEnd={(event) => event.target === event.currentTarget && setHasEntered(true)}
+      className={`${hasEntered ? "" : "stagger-in"} px-4 py-3 transition-[background-color] hover:bg-paper`}
+    >
       {/* On narrow screens the badge and buttons wrap onto a second line instead of squeezing the name. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">
@@ -306,7 +325,12 @@ function ClientRow({
           <button ref={editButtonRef} onClick={startEditing} disabled={saving} className={secondaryButtonClass}>
             Edit
           </button>
-          <button onClick={() => setConfirmingArchive(true)} disabled={saving} className={secondaryButtonClass}>
+          <button
+            ref={archiveButtonRef}
+            onClick={() => setConfirmingArchive(true)}
+            disabled={saving}
+            className={secondaryButtonClass}
+          >
             Archive
           </button>
         </div>

@@ -187,12 +187,13 @@ export async function updateTaskStatus(agencyId: number, taskId: number, status:
 
 /** Makes `taskId` wait for `prerequisiteId`. Returns the updated task. */
 export async function addDependency(agencyId: number, taskId: number, prerequisiteId: number): Promise<Task> {
-  if (taskId === prerequisiteId) {
-    throw new HttpError(400, "A task cannot depend on itself");
-  }
-
   return withTransaction(async (db) => {
     const task = await findTaskAndLockClient(db, agencyId, taskId);
+
+    // Checked after the lookup, so another agency's task still gives 404.
+    if (taskId === prerequisiteId) {
+      throw new HttpError(400, "A task cannot depend on itself");
+    }
 
     // Look the prerequisite up within the same agency, so another agency's task
     // gives the same 404 as a task that does not exist.
