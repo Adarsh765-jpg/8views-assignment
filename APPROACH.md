@@ -6,18 +6,19 @@
 - How I understood it (in my own words, including any assumptions I made): A burst of logins from one user in a short time may be someone guessing passwords. I need to spot 3 logins within 600 seconds, counting exactly 600 as inside. Assumptions:
   - Times are whole or decimal seconds.
   - In Level 3, logins for one user arrive in time order; a login older than the last one is rejected, not guessed at.
-  - A warning means "this login just made the user cross the limit", not "this user is still suspicious", so an ongoing attack does not repeat the warning on every login.
+  - A warning means "this login just made the user cross the limit", not "this user is still suspicious", so a fast attack does not repeat the warning on every login. (A slower, steady one can: when old logins keep leaving the window, the count keeps landing on the limit again.)
 - Options I considered, and why I picked this one:
   - Level 1: comparing every group of 3 logins is O(n³). Because the input is sorted, checking each login against the one two places back is enough: O(n).
   - Level 2: comparing every login with every other is O(n²). Grouping by user, then sorting and reusing Level 1, is O(n log n).
   - Level 3: keeping each user's full history grows memory forever. Keeping only the last `limit` times gives a constant cost per login and bounded memory, so I picked that.
   - Level 4: sticky routing loses history when a server fails, and PostgreSQL is heavy for short-lived data. I chose a shared Redis sorted set with a transaction.
 - How far I got (which level) and what stopped me: Levels 1–3 in code (`algorithms/src/problem1`), Level 4 as a written design. Nothing stopped me.
-- How I checked it works (tests, tricky inputs I tried): 35 Vitest tests:
+- How I checked it works (tests, tricky inputs I tried): 39 Vitest tests:
   - Edge cases: no logins, one or two logins, exactly 600 seconds apart (inclusive), 601 seconds, logins at the same second, and unsorted input for Level 2.
   - The regression case `[0, 100, 200, 650]` → `[false, false, true, true]`.
   - Invalid settings and inputs: limit 1, `Infinity`, `NaN`, logins out of order.
-  - Each fast version is compared with a slow, obviously correct version on thousands of random inputs.
+  - Levels 1 and 2 are each compared with a slow, obviously correct version on 500 random inputs.
+  - Bad times (`NaN`, `Infinity`) are rejected at every level instead of giving a wrong answer.
   - I also broke the code on purpose (for example `<=` changed to `<`, a missing sort) to confirm a test fails each time.
 - Cost (Big-O) and where it would break at large scale:
   - Level 1: O(n) time, O(1) extra memory.
@@ -49,7 +50,7 @@ Cleanup assumption: `removeInactiveUsers(now)` assumes no future login will arri
 #### Level 4: running on 3 servers (written design)
 Full design: [`algorithms/src/problem1/level4-design.md`](algorithms/src/problem1/level4-design.md).
 
-Summary: each server's in-memory `Map` only sees the logins that reach that server, so a burst spread across servers is missed. I chose a shared Redis store: one sorted set per user, holding login times as scores and unique event ids as members. Each login runs `ZCOUNT`, `ZADD`, `ZREMRANGEBYSCORE` and `EXPIRE` together in one `MULTI`/`EXEC` transaction, and the user has crossed the limit when the count before the login was `limit − 1`. I rejected sticky routing by user, because history is lost when a server fails and load balancers do not route on login form data.
+Summary: each server's in-memory `Map` only sees the logins that reach that server, so a burst spread across servers is missed. I chose a shared Redis store: one sorted set per user, holding login times as scores and unique event ids as members. Each login runs `ZCOUNT`, `ZADD`, `ZREMRANGEBYSCORE` (drop logins older than the window), `ZREMRANGEBYRANK` (keep only the newest `limit` logins, so memory stays O(users × limit)) and `EXPIRE` together in one `MULTI`/`EXEC` transaction, and the user has crossed the limit when the count before the login was `limit − 1`. I rejected sticky routing by user, because history is lost when a server fails and load balancers do not route on login form data.
 
 ### Problem 2
 - How I understood it (in my own words, including any assumptions I made): Busy times come unsorted and can overlap. I have to find free time inside 09:00–18:00 (540 to 1080 minutes), then the earliest slot where everyone is free, then, if there is none, the slot where most people are free. Assumptions:
@@ -72,7 +73,7 @@ Summary: each server's in-memory `Map` only sees the logins that reach that serv
 - Cost (Big-O) and where it would break at large scale:
   - Level 1: O(n log n) for the sort.
   - Level 2: O(N log N), where N is all busy times together.
-  - Level 3: O(N log N) plus O(F + W) for the counting (F = free blocks, W = 540 minutes in the working day), with O(N + W) memory.
+  - Level 3: O(P + N log N) plus O(F + W) for the counting (P = people, F = free blocks, W = the 1,081 minute slots from 0 to 18:00, a constant), with O(N + W) memory.
   - Minutes are a fixed small range, so the difference array stays tiny. Searching many days, or using seconds instead of minutes, would make W large. I would then sweep over the block edges instead of every minute.
 
 #### Level 4: time zones and per-person working hours (written design)
@@ -94,12 +95,14 @@ Summary: convert everyone's working hours and busy times to one shared UTC timel
   - Password hashing: bcryptjs instead of native bcrypt, so installing never needs a compiler.
 - How far I got (which level) and what stopped me: All four levels: Level 1 (clients and tasks), Level 2 (validation, keyset pagination, indexes measured at 50,000 clients), Level 3 (login with agency isolation, task dependencies) and Level 4 (overdue-task dashboard). Details for each level are below.
 - How I checked it works (tests, tricky inputs I tried):
-  - 155 server tests (Vitest + Supertest) against a real PostgreSQL test database, including:
+  - 168 server tests (Vitest + Supertest) against a real PostgreSQL test database, including:
     - validation: empty or 201-character names, `2026-02-30`, bad JSON;
     - pagination: same-name clients, an exactly full last page, damaged cursors;
     - security: every endpoint tried by the other agency, forged, unsigned and expired tokens, missing CSRF header, wrong origin;
     - dependencies: direct, multiple, indirect and circular, a blocked task jumping to done, concurrent requests;
-    - dashboard: a task due today, paused and archived clients.
+    - dashboard: a task due today, paused and archived clients;
+    - races replayed exactly: a second database connection holds the client lock while a request waits (archive vs new task or rename, a task started while a prerequisite is being added);
+    - odd input that used to cause a 500: the NUL character, ids too big for an integer, broken %-encoding, a body over 100 KB.
   - For the important rules I removed the check on purpose and confirmed a test fails, including the row lock.
   - I also clicked through the frontend in a headless browser for every level, logged in as both agencies.
 - Cost (Big-O) and where it would break at large scale:
@@ -166,7 +169,7 @@ Known limitations (chosen to keep it simple):
   - *Active clients*: status `active` and not archived, so paused clients are not counted.
 - **"Today".** Today's date is worked out on the server in one configured time zone, `APP_TIMEZONE` (default UTC), so every user of the agency sees the same list. Due dates are plain `DATE`s, so the comparison is date against date and has no time-of-day problems. For example, at 21:30 UTC on 18 Dec it is already 19 Dec in India; with the default UTC the dashboard still says 18 Dec, and `APP_TIMEZONE=Asia/Kolkata` changes that.
 - **Grouping.** One query returns overdue tasks oldest first, and a `Map` groups them by client in that order. So the client with the most overdue task comes first, and each task shows how many days late it is.
-- **Size.** The counts are always exact, but the list shows at most the 200 most overdue tasks ("showing 200 of N"). With the 50k seed about 91,000 tasks are overdue, which would be far too much for one page. Measured on 50,000 clients and 150,000 tasks: 82 ms for the whole dashboard and a 35 KB response. The counts scan every task, and that is the right plan here because most rows match. At much larger sizes I would cache the counts for a minute or keep running totals.
+- **Size.** The counts are always exact, but the list shows at most the 200 most overdue tasks ("showing 200 of N"). With the 50k seed about 91,000 tasks were overdue when I measured (the seed's due dates are fixed in 2026, so this grows as days pass), which would be far too much for one page. Measured on 50,000 clients and 150,000 tasks: 82 ms for the whole dashboard and a 35 KB response. The counts scan every task, and that is the right plan here because most rows match. At much larger sizes I would cache the counts for a minute or keep running totals.
 - **Why it is useful for an agency.** With many clients, problems hide inside individual projects. This page answers "what is late, for whom, and by how much?" without opening every client. It helps decide what to do first and which client to warn about delays. The counts also show the workload at a glance.
 
 ## How I used AI

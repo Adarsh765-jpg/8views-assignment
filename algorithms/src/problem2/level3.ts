@@ -19,9 +19,9 @@ export interface BestSlot {
  *    free for the whole meeting (using a difference array), and pick the
  *    highest count. Ties go to the earliest start.
  *
- * Time: O(N log N) for the free blocks, plus O(F + W) for the counting,
- * where N = busy times, F = free blocks, W = minutes in the working day (540).
- * Memory: O(N + W).
+ * Time: O(P + N log N) for the free blocks, plus O(F + W) for the counting,
+ * where P = people, N = busy times, F = free blocks, and W = the 1,081 minute
+ * slots 0..1080 that the arrays cover (a constant). Memory: O(N + W).
  */
 export function findBestSlot(schedules: Interval[][], durationMinutes: number): BestSlot | null {
   const totalPeople = schedules.length;

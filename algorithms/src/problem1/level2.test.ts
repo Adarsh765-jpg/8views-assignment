@@ -81,6 +81,12 @@ describe("Problem 1 Level 2: findSuspiciousUsers", () => {
     expect(logins).toEqual(copy);
   });
 
+  it("rejects a NaN login time instead of wrongly flagging the user", () => {
+    // The real times 736, 1290, 1968, 2160 have no 3 logins within 600 s.
+    const logins = [1290, NaN, 736, 2160, 1968].map((at) => ({ userId: "a", at }));
+    expect(() => findSuspiciousUsers(logins)).toThrow("Invalid login time for user a: NaN");
+  });
+
   it("agrees with a slow brute-force check on random inputs", () => {
     for (let run = 0; run < 500; run++) {
       const logins = randomLogins();

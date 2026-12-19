@@ -12,7 +12,7 @@ How I approached each problem, the options I weighed, how I checked them and wha
 
 ## Prerequisites
 
-- **Node.js 22.22 or newer** (22, 24 or 26) with npm. Check with `node -v`.
+- **Node.js 22 (22.22 or later), 24 or 26** with npm. Check with `node -v`. (Odd versions such as 23 and 25 are not supported by the test runner.)
 - **Docker Desktop**, for PostgreSQL 17. It must be running before the steps below.
 
 All commands start in the repository root. They work in PowerShell, Command Prompt (use `copy` instead of `cp`), macOS and Linux terminals.
@@ -26,8 +26,9 @@ cp .env.example .env
 
 **2. Database.** This starts PostgreSQL 17 on port 5432 and creates two databases: `tracker` for the app and `tracker_test` for the tests.
 ```bash
-docker compose up -d
+docker compose up -d --wait
 ```
+`--wait` returns once the database is ready to accept connections, so the next step cannot start too early.
 
 **3. Backend** (first terminal). This creates the tables and demo data, then starts the API on http://localhost:4000.
 ```bash
@@ -56,33 +57,34 @@ Log in as one, note the clients, then log out and log in as the other: neither a
 > **Note:** `npm ci` in `tracker/server` may print `npm warn install-scripts ... esbuild`. This is npm asking whether one package may run its install script. Nothing needs to be approved: the server runs without it.
 
 ### Optional: 50,000 clients and the benchmark
+`db:seed` adds 50,000 clients and 150,000 tasks to Agency A (about 2 seconds). `db:benchmark` prints timings and query plans, with and without the indexes. `db:setup` goes back to the small demo data and deletes everything else.
 ```bash
 cd tracker/server
-npm run db:seed        # adds 50,000 clients and 150,000 tasks to Agency A (about 2 seconds)
-npm run db:benchmark   # timings and query plans, with and without the indexes
-npm run db:setup       # back to the small demo data (deletes everything else)
+npm run db:seed
+npm run db:benchmark
+npm run db:setup
 ```
 
 ### Tests
-The server tests use the separate `tracker_test` database and never touch the app's data. The database must be running (step 2).
+The server tests use the separate `tracker_test` database and never touch the app's data. The database must be running (step 2). There are 168 server tests: validation, odd input, pagination, login, agency isolation, dependencies, races and the dashboard. For the frontend, `npm run build` type checks and makes a production build.
 ```bash
 cd tracker/server
-npm test               # 155 tests: validation, pagination, login, agency isolation, dependencies, dashboard
+npm test
 npm run typecheck
 
 cd ../client
 npm run typecheck
-npm run build          # type check plus production build
+npm run build
 ```
 
 ## Problems 1 and 2: run the tests
 
 These are plain TypeScript functions with Vitest tests. They need no database or server.
+There are 77 tests: Problem 1 (39) and Problem 2 (38). `npm test -- problem1` runs only Problem 1.
 ```bash
 cd algorithms
 npm ci
-npm test               # 73 tests: Problem 1 (35) and Problem 2 (38)
-npm test -- problem1   # only Problem 1
+npm test
 npm run typecheck
 ```
 
@@ -96,9 +98,9 @@ All of these live in `.env` at the repository root. The server reads them, and `
 |---|---|---|
 | `DATABASE_URL` | `postgres://tracker:tracker@localhost:5432/tracker` | The app's database |
 | `TEST_DATABASE_URL` | `postgres://tracker:tracker@localhost:5432/tracker_test` | The test database. Tests refuse to run unless its name ends in `_test`. |
-| `PORT` | `4000` | API port. The frontend's dev server forwards `/api` requests to it. |
+| `PORT` | `4000` | API port. The frontend's dev server forwards `/api` to port 4000, set in `tracker/client/vite.config.ts`: change both together. |
 | `JWT_SECRET` | 32 or more characters | Signs login tokens. Use a long random value in production. |
-| `APP_ORIGIN` | `http://localhost:5173` | The frontend's address. Requests that change data must come from it (CSRF check). |
+| `APP_ORIGIN` | `http://localhost:5173` | The frontend's address, with no path or trailing slash (checked at startup). Requests that change data must come from it (CSRF check). |
 | `APP_TIMEZONE` | `UTC` | The time zone that decides "today" for overdue tasks, e.g. `Asia/Kolkata`. |
 
 ## How the tracker is built
@@ -122,7 +124,7 @@ tracker/
 
 ### API
 
-All routes except login and health need the login cookie. Requests that change data need the `X-Requested-With` header (the frontend sends it).
+All routes except login, logout and health need the login cookie. Requests that change data need the `X-Requested-With` header (the frontend sends it).
 
 | Method and path | What it does |
 |---|---|

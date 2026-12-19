@@ -38,6 +38,11 @@ function groupTimesByUser(logins: Login[]): Map<string, number[]> {
   const timesByUser = new Map<string, number[]>();
 
   for (const login of logins) {
+    // A NaN would make the sort leave times out of order, and then a user could
+    // be flagged wrongly. Reject it, as Level 3 does.
+    if (!Number.isFinite(login.at)) {
+      throw new Error(`Invalid login time for user ${login.userId}: ${login.at}`);
+    }
     const times = timesByUser.get(login.userId);
 
     if (times === undefined) {

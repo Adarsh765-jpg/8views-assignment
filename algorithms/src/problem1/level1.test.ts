@@ -36,6 +36,10 @@ describe("Problem 1 Level 1: hasSuspiciousLogins", () => {
     expect(hasSuspiciousLogins([0, 301, 602, 903, 1204])).toBe(false);
   });
 
+  it.each([[NaN], [Infinity], [-Infinity]])("rejects the login time %s instead of giving a wrong answer", (bad) => {
+    expect(() => hasSuspiciousLogins([0, 100, bad])).toThrow("Invalid login time");
+  });
+
   it("agrees with a slow brute-force check on random inputs", () => {
     for (let run = 0; run < 500; run++) {
       const times = randomSortedTimes();
