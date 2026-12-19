@@ -8,7 +8,17 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import { Bone, EmptyView, ErrorView, InlineError, SkeletonView } from "../components/StatusViews";
 import { useToast } from "../components/Toast";
 import type { Client, ClientStatus } from "../types";
-import { cardClass, inputClass, linkClass, pageClass, pageTitleClass, primaryButtonClass, secondaryButtonClass } from "../ui";
+import { collapse } from "../motion";
+import {
+  cardClass,
+  inputClass,
+  linkClass,
+  pageClass,
+  pageTitleClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  staggerStyle,
+} from "../ui";
 import { usePageTitle } from "../usePageTitle";
 
 export function ClientsPage() {
@@ -121,8 +131,15 @@ export function ClientsPage() {
       ) : (
         <>
           <ul className={`${cardClass} divide-y divide-line overflow-hidden`}>
-            {clients.map((client) => (
-              <ClientRow key={client.id} client={client} onUpdated={replaceClient} onArchived={removeClient} />
+            {clients.map((client, index) => (
+              <ClientRow
+                key={client.id}
+                // The server sends 20 clients per page: each new page fades in from its own first row.
+                index={index % 20}
+                client={client}
+                onUpdated={replaceClient}
+                onArchived={removeClient}
+              />
             ))}
           </ul>
           {nextCursor !== null && (
@@ -184,10 +201,12 @@ function NewClientForm({ onCreated }: { onCreated: () => void }) {
 }
 
 function ClientRow({
+  index,
   client,
   onUpdated,
   onArchived,
 }: {
+  index: number;
   client: Client;
   onUpdated: (client: Client) => void;
   onArchived: (id: number) => void;
@@ -196,6 +215,7 @@ function ClientRow({
   const [editing, setEditing] = useState(false);
   const [confirmingArchive, setConfirmingArchive] = useState(false);
   const editButtonRef = useRef<HTMLButtonElement>(null);
+  const rowRef = useRef<HTMLLIElement>(null);
   const wasEditing = useRef(false);
 
   // After Save or Cancel, put keyboard focus back on this row's Edit button.
@@ -239,6 +259,7 @@ function ClientRow({
     try {
       await archiveClient(client.id);
       showToast(`Archived "${client.name}"`);
+      await collapse(rowRef.current).catch(() => {}); // fold the row away, then remove it
       onArchived(client.id);
     } catch (err) {
       setError(errorMessage(err));
@@ -271,7 +292,7 @@ function ClientRow({
   }
 
   return (
-    <li className="px-4 py-3 transition-[background-color] hover:bg-paper">
+    <li ref={rowRef} style={staggerStyle(index)} className="stagger-in px-4 py-3 transition-[background-color] hover:bg-paper">
       {/* On narrow screens the badge and buttons wrap onto a second line instead of squeezing the name. */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div className="flex min-w-0 flex-1 basis-48 items-center gap-3">

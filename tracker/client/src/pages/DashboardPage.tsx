@@ -9,7 +9,7 @@ import { ClientAvatar } from "../components/ClientAvatar";
 import { Bone, EmptyView, ErrorView, SkeletonView } from "../components/StatusViews";
 import { formatDueDate } from "../format";
 import { TASK_STATUS_LABELS, type Dashboard } from "../types";
-import { cardClass, linkClass, pageClass, pageTitleClass } from "../ui";
+import { cardClass, linkClass, pageClass, pageTitleClass, staggerStyle } from "../ui";
 import { usePageTitle } from "../usePageTitle";
 
 export function DashboardPage() {
@@ -66,8 +66,8 @@ export function DashboardPage() {
             </p>
           )}
           <div className="space-y-4">
-            {dashboard.overdueByClient.map((group) => (
-              <section key={group.clientId} className={`${cardClass} overflow-hidden`}>
+            {dashboard.overdueByClient.map((group, index) => (
+              <section key={group.clientId} style={staggerStyle(index)} className={`${cardClass} stagger-in overflow-hidden`}>
                 <h3 className="flex items-center gap-3 border-b border-line bg-paper px-4 py-2.5 text-sm">
                   <ClientAvatar id={group.clientId} name={group.clientName} />
                   <Link to={`/clients/${group.clientId}`} className={linkClass}>

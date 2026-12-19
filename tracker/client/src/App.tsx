@@ -10,6 +10,7 @@ import { LoginPage } from "./pages/LoginPage";
 import type { User } from "./types";
 import { focusRing } from "./ui";
 import { usePageTitle } from "./usePageTitle";
+import { useSlidingIndicator } from "./useSlidingIndicator";
 
 export function App() {
   // undefined = still checking, null = not logged in
@@ -97,6 +98,9 @@ export function App() {
 function Sidebar({ user, onLogout }: { user: User; onLogout: () => void }) {
   const { pathname } = useLocation();
   const onClientPages = pathname === "/" || pathname.startsWith("/clients/");
+  const activeIndex = onClientPages ? 0 : pathname === "/dashboard" ? 1 : null;
+  // One white highlight that slides between the menu items.
+  const { containerRef, indicatorStyle, indicatorClass } = useSlidingIndicator<HTMLElement>(activeIndex);
 
   return (
     <aside className="flex items-center gap-1 border-b border-line bg-sidebar px-3 py-3 sm:gap-2 sm:px-4 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:flex-col md:items-stretch md:gap-1 md:border-r md:border-b-0 md:px-3 md:py-5">
@@ -105,12 +109,19 @@ function Sidebar({ user, onLogout }: { user: User; onLogout: () => void }) {
         <span className="hidden sm:inline">Tracker</span>
       </Link>
 
-      <NavItem to="/" active={onClientPages}>
-        Clients
-      </NavItem>
-      <NavItem to="/dashboard" active={pathname === "/dashboard"}>
-        Dashboard
-      </NavItem>
+      <nav ref={containerRef} aria-label="Main" className="relative flex gap-1 md:flex-col">
+        <span
+          aria-hidden="true"
+          style={indicatorStyle}
+          className={`absolute rounded-lg bg-white shadow-xs ${indicatorClass}`}
+        />
+        <NavItem to="/" active={activeIndex === 0}>
+          Clients
+        </NavItem>
+        <NavItem to="/dashboard" active={activeIndex === 1}>
+          Dashboard
+        </NavItem>
+      </nav>
 
       <div className="ml-auto flex items-center gap-3 md:mt-auto md:ml-0 md:flex-col md:items-stretch md:gap-3 md:border-t md:border-line md:pt-4">
         <div className="hidden px-2 text-xs md:block">
@@ -132,9 +143,11 @@ function NavItem({ to, active, children }: { to: string; active: boolean; childr
   return (
     <Link
       to={to}
+      data-indicator-item
       aria-current={active ? "page" : undefined}
-      className={`rounded-lg px-2.5 py-1.5 text-sm font-medium md:px-3 ${focusRing} ${
-        active ? "bg-white text-ink shadow-xs" : "text-ink-soft hover:bg-white/70 hover:text-ink"
+      // The white background of the active item is the sliding highlight in Sidebar.
+      className={`relative rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors md:px-3 ${focusRing} ${
+        active ? "text-ink" : "text-ink-soft hover:bg-white/50 hover:text-ink"
       }`}
     >
       {children}

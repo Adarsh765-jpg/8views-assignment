@@ -17,8 +17,19 @@ import { ClientAvatar } from "../components/ClientAvatar";
 import { Bone, EmptyView, ErrorView, InlineError, SkeletonView } from "../components/StatusViews";
 import { useToast } from "../components/Toast";
 import { describeDue, type DueTone, formatDueDate, todayIn } from "../format";
+import { flashGreen, pop, usePresence } from "../motion";
 import { TASK_STATUS_LABELS, type Client, type Task, type TaskStatus } from "../types";
-import { cardClass, focusRing, inputClass, pageClass, pageTitleClass, primaryButtonClass, secondaryButtonClass } from "../ui";
+import {
+  cardClass,
+  focusRing,
+  inputClass,
+  pageClass,
+  pageTitleClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+  staggerStyle,
+} from "../ui";
+import { useSlidingIndicator } from "../useSlidingIndicator";
 import { usePageTitle } from "../usePageTitle";
 import { ClientStatusBadge } from "./ClientsPage";
 
@@ -155,9 +166,10 @@ export function ClientPage({ timeZone }: { timeZone: string }) {
         <EmptyView message={isArchived ? "This client had no tasks." : "No tasks yet. Add the first one above."} />
       ) : (
         <ul className="space-y-3">
-          {tasks.map((task) => (
+          {tasks.map((task, index) => (
             <TaskRow
               key={task.id}
+              index={index}
               task={task}
               allTasks={tasks}
               today={today}
@@ -174,6 +186,12 @@ export function ClientPage({ timeZone }: { timeZone: string }) {
 /** "2 of 3 done" with a thin bar. */
 function Progress({ done, total }: { done: number; total: number }) {
   const percent = Math.round((done / total) * 100);
+  // Start empty and fill up once the page is shown (the width has a CSS transition).
+  const [shownPercent, setShownPercent] = useState(0);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setShownPercent(percent));
+    return () => cancelAnimationFrame(frame);
+  }, [percent]);
   return (
     <div className="mt-2.5 flex max-w-xs items-center gap-3">
       <div
@@ -185,7 +203,7 @@ function Progress({ done, total }: { done: number; total: number }) {
         aria-valuetext={`${done} of ${total} done`}
         className="h-1.5 flex-1 overflow-hidden rounded-full bg-line"
       >
-        <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${percent}%` }} />
+        <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${shownPercent}%` }} />
       </div>
       <span className="text-xs font-medium whitespace-nowrap text-ink-soft">
         {done} of {total} done
@@ -280,12 +298,14 @@ const DUE_TONE_CLASS: Record<DueTone, string> = {
 };
 
 function TaskRow({
+  index,
   task,
   allTasks,
   today,
   readOnly,
   onChanged,
 }: {
+  index: number;
   task: Task;
   allTasks: Task[];
   today: string;
@@ -354,7 +374,8 @@ function TaskRow({
   return (
     // Same look as cardClass, but an overdue task gets a soft orange background.
     <li
-      className={`rounded-xl border border-l-4 border-line px-4 py-3 shadow-xs transition-colors ${stripeClass(task)} ${
+      style={staggerStyle(index)}
+      className={`stagger-in rounded-xl border border-l-4 border-line px-4 py-3 shadow-xs transition-colors ${stripeClass(task)} ${
         due.tone === "late" ? "bg-orange-50/70" : "bg-white"
       }`}
     >
@@ -364,11 +385,7 @@ function TaskRow({
         >
           {task.title}
         </span>
-        {task.blocked && (
-          <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20 ring-inset">
-            Blocked
-          </span>
-        )}
+        <BlockedBadge blocked={task.blocked} />
         {/* The words for people; the exact date on hover and for screen readers. */}
         <time dateTime={task.dueDate} title={formatDueDate(task.dueDate)} className={`text-sm ${DUE_TONE_CLASS[due.tone]}`}>
           {due.text}
@@ -376,56 +393,27 @@ function TaskRow({
             <span className="sr-only"> ({formatDueDate(task.dueDate)})</span>
           )}
         </time>
-        {/* Three buttons instead of a dropdown: a dropdown saves on every arrow-key
-            step in some browsers, so a keyboard user would save statuses by accident. */}
-        <div
-          role="group"
-          aria-label={`Status of ${task.title}`}
-          className="inline-flex rounded-lg border border-line-strong bg-white p-0.5 shadow-xs"
-        >
-          {(Object.entries(TASK_STATUS_LABELS) as [TaskStatus, string][]).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={shownStatus === value}
-              // aria-disabled (not disabled) while saving keeps keyboard focus on the button.
-              disabled={readOnly}
-              aria-disabled={saving || undefined}
-              onClick={() => !saving && shownStatus !== value && changeStatus(value)}
-              className={`rounded-md px-2.5 py-1 text-xs font-medium ${focusRing} ${
-                shownStatus === value ? "bg-ink text-white" : "text-ink-soft hover:bg-sidebar hover:text-ink"
-              } disabled:cursor-not-allowed`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <StatusPicker
+          taskTitle={task.title}
+          status={shownStatus}
+          readOnly={readOnly}
+          saving={saving}
+          onChoose={changeStatus}
+        />
       </div>
 
       {(prerequisites.length > 0 || !readOnly) && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">
           <span className="text-ink-muted">{prerequisites.length > 0 ? "Waits for:" : "Waits for nothing."}</span>
           {prerequisites.map((prerequisite) => (
-            <span
+            <PrerequisiteChip
               key={prerequisite.id}
-              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ring-1 ring-inset ${
-                prerequisite.status === "done"
-                  ? "bg-emerald-50 text-emerald-700 ring-emerald-600/15"
-                  : "bg-amber-50 text-amber-800 ring-amber-600/20"
-              }`}
-            >
-              {prerequisite.status === "done" ? "✓" : "○"} {prerequisite.title}
-              {!readOnly && (
-                <button
-                  onClick={() => removePrerequisite(prerequisite.id)}
-                  disabled={saving}
-                  aria-label={`Stop ${task.title} waiting for ${prerequisite.title}`}
-                  className={`-mr-1.5 ml-0.5 grid h-5 w-5 place-items-center rounded-full text-sm leading-none hover:bg-black/10 ${focusRing}`}
-                >
-                  ×
-                </button>
-              )}
-            </span>
+              prerequisite={prerequisite}
+              waitingTitle={task.title}
+              canRemove={!readOnly}
+              disabled={saving}
+              onRemove={() => removePrerequisite(prerequisite.id)}
+            />
           ))}
           {!readOnly && candidates.length > 0 && (
             <span className="inline-flex items-center gap-1.5">
@@ -456,5 +444,128 @@ function TaskRow({
       )}
       <InlineError message={error} />
     </li>
+  );
+}
+
+const STATUS_ORDER: TaskStatus[] = ["todo", "in_progress", "done"];
+
+/**
+ * To do / In progress / Done as three buttons with one dark pill that slides to
+ * the chosen status. Three buttons instead of a dropdown: a dropdown saves on
+ * every arrow-key step in some browsers, so a keyboard user would save by accident.
+ */
+function StatusPicker({
+  taskTitle,
+  status,
+  readOnly,
+  saving,
+  onChoose,
+}: {
+  taskTitle: string;
+  status: TaskStatus;
+  readOnly: boolean;
+  saving: boolean;
+  onChoose: (status: TaskStatus) => void;
+}) {
+  const { containerRef, indicatorStyle, indicatorClass } = useSlidingIndicator<HTMLDivElement>(STATUS_ORDER.indexOf(status));
+  const pillRef = useRef<HTMLSpanElement>(null);
+  const previousStatus = useRef(status);
+
+  // A small pop when a task becomes done (after the slide), never on first load.
+  useEffect(() => {
+    if (status === "done" && previousStatus.current !== "done") pop(pillRef.current, 150);
+    previousStatus.current = status;
+  }, [status]);
+
+  return (
+    <div
+      ref={containerRef}
+      role="group"
+      aria-label={`Status of ${taskTitle}`}
+      className="relative inline-flex rounded-lg border border-line-strong bg-white p-0.5 shadow-xs"
+    >
+      <span
+        ref={pillRef}
+        aria-hidden="true"
+        style={indicatorStyle}
+        className={`absolute rounded-md ${status === "done" ? "bg-emerald-600" : "bg-ink"} ${indicatorClass}`}
+      />
+      {STATUS_ORDER.map((value) => (
+        <button
+          key={value}
+          type="button"
+          data-indicator-item
+          aria-pressed={status === value}
+          // aria-disabled (not disabled) while saving keeps keyboard focus on the button.
+          disabled={readOnly}
+          aria-disabled={saving || undefined}
+          onClick={() => !saving && status !== value && onChoose(value)}
+          className={`relative rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-200 ${focusRing} ${
+            status === value ? "text-white" : "text-ink-soft hover:text-ink"
+          } disabled:cursor-not-allowed`}
+        >
+          {TASK_STATUS_LABELS[value]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The amber "Blocked" badge; it fades out when the task stops being blocked. */
+function BlockedBadge({ blocked }: { blocked: boolean }) {
+  const { rendered, leaving } = usePresence(blocked);
+  if (!rendered) return null;
+  return (
+    <span
+      className={`rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-600/20 ring-inset ${
+        leaving ? "motion-safe:animate-fade-out" : ""
+      }`}
+    >
+      Blocked
+    </span>
+  );
+}
+
+/** One "Waits for" chip. It flashes green at the moment its task becomes done. */
+function PrerequisiteChip({
+  prerequisite,
+  waitingTitle,
+  canRemove,
+  disabled,
+  onRemove,
+}: {
+  prerequisite: Task;
+  waitingTitle: string;
+  canRemove: boolean;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  const chipRef = useRef<HTMLSpanElement>(null);
+  const done = prerequisite.status === "done";
+  const wasDone = useRef(done);
+  useEffect(() => {
+    if (done && !wasDone.current) flashGreen(chipRef.current);
+    wasDone.current = done;
+  }, [done]);
+
+  return (
+    <span
+      ref={chipRef}
+      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-medium ring-1 ring-inset transition-colors duration-300 ${
+        done ? "bg-emerald-50 text-emerald-700 ring-emerald-600/15" : "bg-amber-50 text-amber-800 ring-amber-600/20"
+      }`}
+    >
+      {done ? "✓" : "○"} {prerequisite.title}
+      {canRemove && (
+        <button
+          onClick={onRemove}
+          disabled={disabled}
+          aria-label={`Stop ${waitingTitle} waiting for ${prerequisite.title}`}
+          className={`-mr-1.5 ml-0.5 grid h-5 w-5 place-items-center rounded-full text-sm leading-none hover:bg-black/10 ${focusRing}`}
+        >
+          ×
+        </button>
+      )}
+    </span>
   );
 }
