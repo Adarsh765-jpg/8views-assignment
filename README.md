@@ -1,38 +1,64 @@
-# Software Engineering Intern — Take-Home Challenge
+# 8 Views — Software Engineering Internship Challenge
 
-This repository contains three of the four problems. Each one runs and is tested on its own.
+My submission includes two TypeScript algorithm problems and a full-stack client and task tracker. The algorithm solutions can be tested independently without a database.
 
-| Problem | Folder | Levels done |
+## Problems completed
+
+| Problem | Implementation | Progress |
 |---|---|---|
-| 1. Suspicious logins | [`algorithms/src/problem1`](algorithms/src/problem1) | 1, 2, 3 in code; 4 as a written design |
-| 2. First free meeting slot | [`algorithms/src/problem2`](algorithms/src/problem2) | 1, 2, 3 in code; 4 as a written design |
-| 4. Client and task tracker | [`tracker/`](tracker) | 1, 2, 3 (login and task dependencies), 4 (overdue dashboard) |
+| 1. Suspicious logins | Sliding window, grouping by user and live detection | Levels 1–3 implemented; [Level 4 design](algorithms/src/problem1/level4-design.md) |
+| 2. First free meeting slot | Interval merging and maximum attendance | Levels 1–3 implemented; [Level 4 design](algorithms/src/problem2/level4-design.md) |
+| 4. Client and task tracker | Full-stack agency management application | Levels 1–4 implemented |
 
-How I approached each problem, the options I weighed, how I checked them and what they cost are in [APPROACH.md](APPROACH.md).
+See [APPROACH.md](APPROACH.md) for my reasoning, trade-offs, complexity analysis, testing and AI usage.
 
-## Prerequisites
+## Client and task tracker
 
-- **Node.js 22 (22.22 or later), 24 or 26** with npm. Check with `node -v`. (Odd versions such as 23 and 25 are not supported by the test runner.)
-- **Docker Desktop**, for PostgreSQL 17. It must be running before the steps below.
+A small application that helps an agency manage clients, track tasks and identify overdue work.
 
-All commands start in the repository root. They work in PowerShell, Command Prompt (use `copy` instead of `cp`), macOS and Linux terminals.
+- **Clients:** Create, edit, search, paginate and archive clients.
+- **Tasks:** Create tasks with due dates, update their status and add dependencies.
+- **Dashboard:** View overdue tasks and outstanding work across clients.
+- **Authentication:** Separate agency accounts with access restricted to their own data.
+- **Reliability:** Server-side validation, circular dependency checks, database transactions, and loading, empty and error states.
 
-## Problem 4: run the tracker (about 5 minutes)
+**Stack:** React, Vite, Tailwind CSS, Express, TypeScript, PostgreSQL and Zod. Tests use Vitest and Supertest.
 
-**1. Settings.** Copy the example settings. They already match the Docker database.
+## Quick start
+
+Expected setup time: approximately 5–10 minutes with Node.js and Docker already installed.
+
+### Prerequisites
+
+- Node.js 22.22 or later in the 22.x series, 24.x or 26.x, with npm.
+- Docker Desktop running, or Docker Engine with Docker Compose.
+
+Check your installation:
+
+```bash
+node -v
+npm -v
+docker compose version
+```
+
+### 1. Configure the environment and start PostgreSQL
+
+From the repository root:
+
 ```bash
 cp .env.example .env
-```
-
-**2. Database.** This starts PostgreSQL 17 on port 5432 and creates two databases: `tracker` for the app and `tracker_test` for the tests.
-```bash
 docker compose up -d --wait
 ```
-`--wait` returns once the database is ready to accept connections, so the next step cannot start too early.
 
-**3. Backend** (first terminal). This creates the tables and demo data, then starts the API on http://localhost:4000.
+On Windows Command Prompt, use `copy .env.example .env` instead of `cp`.
 
-> **Warning:** `npm run db:setup` deletes everything in the `tracker` database and starts again with the demo data. Run it again only when you want a clean start.
+Docker starts PostgreSQL 17 on port 5432 and creates two databases: `tracker` for the application and `tracker_test` for automated tests. The example environment file contains working local settings.
+
+### 2. Start the backend
+
+In the first terminal, from the repository root:
+
+> **Note:** `npm run db:setup` resets the application database and loads demo data. Do not run it again unless you want to delete existing tracker data.
 
 ```bash
 cd tracker/server
@@ -41,49 +67,53 @@ npm run db:setup
 npm run dev
 ```
 
-**4. Frontend** (second terminal).
+API: http://localhost:4000
+
+Health check: http://localhost:4000/api/health
+
+### 3. Start the frontend
+
+In a second terminal, from the repository root:
+
 ```bash
 cd tracker/client
 npm ci
 npm run dev
 ```
 
-**5. Open http://localhost:5173 and log in.** Both demo users have the password `password123`.
+Open http://localhost:5173.
 
-| Email | Agency |
+### 4. Log in with a demo account
+
+| Agency | Email | Password |
+|---|---|---|
+| Brightline Studio | `alice@brightline.test` | `password123` |
+| Harbor PR | `bob@harborpr.test` | `password123` |
+
+Brightline Studio has 30 clients and Harbor PR has 3 clients. These accounts and passwords are for local demonstration only.
+
+To explore the application:
+
+1. Log in as Alice, search and edit a client, and browse the paginated list.
+2. Open a client, create a task and try changing a task whose prerequisite is unfinished.
+3. Open the dashboard to see overdue work. Demo due dates are relative to the day the database is initialized.
+4. Log out and sign in as Bob to see a separate agency's data.
+
+## Running tests
+
+The project contains 246 automated tests across the three problems.
+
+| Component | Tests |
 |---|---|
-| `alice@brightline.test` | Brightline Studio, a web and brand studio (30 clients: three pages of 10 in the client list) |
-| `bob@harborpr.test` | Harbor PR, a PR and content agency (3 clients) |
+| Problem 1 | 39 |
+| Problem 2 | 38 |
+| Tracker backend | 169 |
+| **Total** | **246** |
 
-Log in as one, note the clients, then log out and log in as the other: neither agency can see the other's data. The demo due dates are relative to the day you run `npm run db:setup`, so there are always a few late tasks on the dashboard, some due soon and some blocked by others.
+### Problems 1 and 2
 
-> **Note:** `npm ci` in `tracker/server` may print `npm warn install-scripts ... esbuild`. This is npm asking whether one package may run its install script. Nothing needs to be approved: the server runs without it.
+No database or server is required. From the repository root:
 
-### Optional: 50,000 clients and the benchmark
-`db:seed` adds 50,000 clients and 150,000 tasks to Brightline Studio (about 2 seconds). `db:benchmark` prints timings and query plans, with and without the indexes. Stop the API server first: while the indexes are dropped the tables are locked, so the app would wait. `db:setup` goes back to the small demo data and deletes everything else.
-```bash
-cd tracker/server
-npm run db:seed
-npm run db:benchmark
-npm run db:setup
-```
-
-### Tests
-The server tests use the separate `tracker_test` database and never touch the app's data. The database must be running (step 2). There are 169 server tests: validation, odd input, pagination, login, agency isolation, dependencies, races and the dashboard. For the frontend, `npm run build` type checks and makes a production build.
-```bash
-cd tracker/server
-npm test
-npm run typecheck
-
-cd ../client
-npm run typecheck
-npm run build
-```
-
-## Problems 1 and 2: run the tests
-
-These are plain TypeScript functions with Vitest tests. They need no database or server.
-There are 77 tests: Problem 1 (39) and Problem 2 (38). `npm test -- problem1` runs only Problem 1.
 ```bash
 cd algorithms
 npm ci
@@ -91,58 +121,133 @@ npm test
 npm run typecheck
 ```
 
-The Level 4 answers are written designs: [`problem1/level4-design.md`](algorithms/src/problem1/level4-design.md) and [`problem2/level4-design.md`](algorithms/src/problem2/level4-design.md).
+To run one problem at a time, use `npm test -- problem1` or `npm test -- problem2`.
+
+### Tracker backend
+
+Make sure the PostgreSQL container is running and the root `.env` exists. From the repository root:
+
+```bash
+cd tracker/server
+npm ci
+npm test
+npm run typecheck
+```
+
+The tests use the separate `tracker_test` database, not the application's database. They cover validation, authentication, agency isolation, pagination, task dependencies, concurrent updates and dashboard calculations.
+
+### Tracker frontend
+
+From the repository root:
+
+```bash
+cd tracker/client
+npm ci
+npm run typecheck
+npm run build
+```
+
+These commands check TypeScript and create the production build.
+
+## Performance benchmark
+
+The tracker supports server-side keyset pagination, ordered by client name and ID. The optional seed creates 50,000 additional clients and 150,000 tasks.
+
+Stop the API server before benchmarking. The benchmark temporarily drops indexes inside a transaction to compare query performance, which locks the relevant tables.
+
+From the repository root:
+
+```bash
+cd tracker/server
+npm run db:seed
+npm run db:benchmark
+```
+
+Example results from the repository's earlier benchmark run:
+
+| Query at client position 40,000 | With indexes |
+|---|---|
+| Keyset pagination | 0.66 ms |
+| OFFSET pagination | 11.1 ms |
+
+Timings depend on the machine and database contents. The benchmark prints current measurements and query plans with and without indexes.
+
+To restore the small demo dataset, run `npm run db:setup` in `tracker/server`. This deletes existing application data.
+
+## Project structure
+
+```text
+algorithms/
+  src/
+    problem1/          # Suspicious login solutions and tests
+    problem2/          # Meeting slot solutions and tests
+
+tracker/
+  server/
+    db/schema.sql      # Tables, constraints and indexes
+    src/
+      routes/          # API request handling
+      services/        # Business rules and database queries
+      auth.ts          # Authentication and CSRF protection
+    test/              # Backend integration tests
+  client/
+    src/
+      pages/           # Login, clients, tasks and dashboard
+      api.ts           # API requests and error handling
+
+docker-compose.yml     # PostgreSQL setup
+.env.example           # Example local configuration
+APPROACH.md            # Decisions, assumptions and trade-offs
+```
+
+**Architecture:** React → Express routes → services → PostgreSQL.
+
+Routes handle HTTP requests and validation. Services contain the main business rules, including blocking unfinished prerequisites and rejecting circular dependencies. PostgreSQL constraints and transactions help enforce data integrity.
+
+**Agency isolation:** The server takes the agency ID from the verified login token, not from an ID supplied by the browser. Queries are scoped to that agency and return 404 for another agency's records. Integration tests check that one agency cannot read or modify another agency's data.
+
+## API reference
+
+Except for login, logout and health, routes require the login cookie. Requests that modify data require the `X-Requested-With` header; the frontend sends it automatically.
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/auth/login` | Log in |
+| POST | `/api/auth/logout` | Log out |
+| GET | `/api/auth/me` | Current user and application time zone |
+| GET | `/api/clients?search=&limit=&cursor=` | Search and paginate clients |
+| POST | `/api/clients` | Create a client |
+| GET, PATCH | `/api/clients/:id` | View or edit a client |
+| POST | `/api/clients/:id/archive` | Archive a client |
+| GET, POST | `/api/clients/:id/tasks` | List or create tasks |
+| PATCH | `/api/tasks/:id` | Update task status |
+| POST | `/api/tasks/:id/dependencies` | Add a prerequisite |
+| DELETE | `/api/tasks/:id/dependencies/:dependsOnTaskId` | Remove a prerequisite |
+| GET | `/api/dashboard` | Counts and overdue tasks |
+| GET | `/api/health` | API and database health |
 
 ## Environment variables
 
-All of these live in `.env` at the repository root. The server reads them, and `.env.example` has working values for local use.
+Copy `.env.example` to `.env` in the repository root. The example is configured for local development.
 
-| Variable | Example | Meaning |
-|---|---|---|
-| `DATABASE_URL` | `postgres://tracker:tracker@localhost:5432/tracker` | The app's database |
-| `TEST_DATABASE_URL` | `postgres://tracker:tracker@localhost:5432/tracker_test` | The test database. Tests refuse to run unless its name ends in `_test`. |
-| `PORT` | `4000` | API port. The frontend's dev server forwards `/api` to port 4000, set in `tracker/client/vite.config.ts`: change both together. |
-| `JWT_SECRET` | 32 or more characters | Signs login tokens. Use a long random value in production. |
-| `APP_ORIGIN` | `http://localhost:5173` | The frontend's address, with no path or trailing slash (checked at startup). Requests that change data must come from it (CSRF check). |
-| `APP_TIMEZONE` | `UTC` | The time zone that decides "today" for overdue tasks, e.g. `Asia/Kolkata`. |
-
-## How the tracker is built
-
-```
-tracker/
-  server/                Express 5 + PostgreSQL (pg) + Zod, TypeScript
-    db/schema.sql        tables, constraints and indexes, the whole data model in one file
-    src/routes/          HTTP only: read and validate the request, call a service, send the result
-    src/services/        business rules and SQL: clients, tasks and dependencies, dashboard, login
-    src/auth.ts          login cookie, requireAuth (sets the agency from the token), CSRF check
-    test/                Vitest + Supertest against the real test database
-  client/                React 19 + Vite + Tailwind CSS + React Router
-    src/api.ts           every call to the backend, with error handling in one place
-    src/pages/           Clients, Client (tasks and dependencies), Dashboard, Login
-```
-
-**Where the business rules live:** in `tracker/server/src/services/`. For example, "a task cannot start until its prerequisites are done" and "no circular dependencies" are in `services/tasks.ts` and `services/dependencyGraph.ts`. Routes stay thin. The database adds a second safety net through foreign keys and CHECK constraints.
-
-**How agency A can never see agency B's data:** the agency id comes only from the signed login token, never from the URL or the request body. Every query filters by it, and another agency's client or task returns the same 404 as one that does not exist. `test/isolation.test.ts` tries every endpoint against the other agency's data.
-
-### API
-
-All routes except login, logout and health need the login cookie. Requests that change data need the `X-Requested-With` header (the frontend sends it).
-
-| Method and path | What it does |
+| Variable | Purpose / local value |
 |---|---|
-| `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | Log in, log out, current user (also returns the server's `APP_TIMEZONE`, so the client page's "due today / late" matches the dashboard) |
-| `GET /api/clients?search=&limit=&cursor=` | One page of clients in name order, plus `nextCursor` |
-| `POST /api/clients`, `GET/PATCH /api/clients/:id`, `POST /api/clients/:id/archive` | Create, read, edit, archive a client |
-| `GET/POST /api/clients/:id/tasks` | A client's tasks, add a task |
-| `PATCH /api/tasks/:id` | Change a task's status (the dependency rules apply) |
-| `POST /api/tasks/:id/dependencies`, `DELETE /api/tasks/:id/dependencies/:dependsOnTaskId` | Add or remove a prerequisite |
-| `GET /api/dashboard` | Counts and overdue tasks grouped by client |
-| `GET /api/health` | Whether the API and the database are up |
+| `DATABASE_URL` | `postgres://tracker:tracker@localhost:5432/tracker` |
+| `TEST_DATABASE_URL` | `postgres://tracker:tracker@localhost:5432/tracker_test`; database name must end in `_test` |
+| `PORT` | `4000`; also update the proxy in `tracker/client/vite.config.ts` if changed |
+| `JWT_SECRET` | At least 32 characters; use a long random secret outside local development |
+| `APP_ORIGIN` | `http://localhost:5173`; no path or trailing slash |
+| `APP_TIMEZONE` | `UTC` by default; controls the date used for overdue tasks |
 
 ## Troubleshooting
 
-- **`port is already allocated` on 5432**: another PostgreSQL is running. Stop it, or change the left side of `"5432:5432"` in `docker-compose.yml` and the port in `.env`.
-- **Tests fail with `database "tracker_test" does not exist`**: the Docker volume was created before the test database was added, and Docker only runs its setup script on an empty volume. Run `docker compose down -v` and then `docker compose up -d`. This deletes the local data, so run `npm run db:setup` again afterwards.
-- **The frontend shows "Cannot reach the server"**: the API (step 3) is not running.
-- **Start again with clean data**: `npm run db:setup` in `tracker/server`.
+| Issue | Solution |
+|---|---|
+| Port 5432 already in use | Stop the other PostgreSQL instance, or change the host port in Docker Compose and both database URLs in `.env`. |
+| Port 5173 or 4000 already in use | Free the port, or update the frontend address/origin or backend port/proxy together. |
+| Test database does not exist | Run `docker compose down -v` followed by `docker compose up -d --wait`, then run `npm run db:setup` in `tracker/server`. This deletes local database data. |
+| Frontend cannot reach the server | Ensure the API is running and the health endpoint is reachable. |
+| npm warns about esbuild install scripts | No additional approval is needed for the supplied local setup. |
+| Need to restore demo data | Run `npm run db:setup` in `tracker/server`. This deletes existing tracker data. |
+
+To stop the application, press Ctrl+C in both development terminals. Run `docker compose down` from the repository root to stop PostgreSQL without deleting its stored data.
